@@ -1,174 +1,187 @@
-# KODA.md — Контекст проекта base-uni-ml-cs-final
+# KODA.md — контекст проекта «ПОТОК» (UniNodeGUI)
 
-> Файл контекста для AI-плагина Koda (аналог AGENTS.md): плагин автоматически подгружает его как системный контекст при работе с этим репозиторием. Актуализирован **31.08.2026** по фактическому коду (верифицировано сборкой, SDK 10.0.303). Полный анализ: `Docs/Анализ 2/`.
+> Файл контекста для AI-агента (Koda). Актуализирован **2026-12-04** по фактическому коду и прогонам проверок. Проект самостоятельный: `C:\Dev\UniNodeGUI`, один проект — универсальный узловой интерфейс. Других проектов в репозитории нет и быть не должно.
 
-## Обзор проекта
+## Обзор
 
-**AI Multy Node** — мультиузловая когнитивная система, моделирующая человеческое мышление с двумя полушариями: **FSA** (логическое, rule-based, матрица 3×3) и **Understanding** (конвейер понимания L1–L14), соединёнными через **CognitiveBus**. Опыт накапливается в доменных SQLite-БД (самообучение), поиск — гибридный (FTS5 + векторный HNSW).
+**ПОТОК** — визуальная среда проектирования алгоритмов и логики. Экран показывает **один уровень вложенности**; глубина уходит в навигацию, а не в рендер. Групповой узел — тот же узел с вложенным уровнем, наружу отдаёт контракт (порты входа и выхода). Связи существуют только внутри уровня; между уровнями их нет — есть переходы.
 
-**Текущий этап (по факту кода и конфига):** сборка зелёная (0 ошибок / 247 предупреждений). В `Config/appconfig.toml` включены централизованное управление, ПА и оба cognitive-клиента (understanding-system, fsa-system). Understanding и FSA обрабатывают запросы параллельно, финалы агрегируются в шине по correlationId.
+Исполнение — атрибут узла, а не режим всего графа: исполняются только узлы с кодом или встроенным оператором (план v1.2).
 
-## Технологии (факт из CognitiveCore.csproj)
+**Состояние:** v1.0 и v1.1 закрыты. v1.2 «Исполнение» приостановлена до стабилизации решений; архитектурные решения зафиксированы в `Docs/Обсуждение/Цели и задачи приложения «ПОТОК».md` и ADR-0001…0005.
 
-- **Язык:** C# (.NET 10.0, `LangVersion=latest`, SDK `Microsoft.NET.Sdk.Web`)
-- **Nullable:** `enable`; **Unsafe:** `enable` (SIMD в HNSW); **ImplicitUsings:** `disable`
-- **БД:** SQLite — `Microsoft.Data.Sqlite 9.0.0` + `SQLitePCLRaw.lib.e_sqlite3 3.53.3` (FTS5)
-- **Конфиг:** TOML — `Tomlyn 0.19.0`
-- **Веб/API:** `Swashbuckle.AspNetCore 6.6.2`, `Microsoft.AspNetCore.OpenApi 8.0.0`
-- **Тесты:** MSTest 2.2.10 + Test.Sdk 17.3.2 (подключены к основному csproj; тесты в `Tests/`)
+## Технологии
 
-## Сборка и запуск
+- **Язык:** ванильный JavaScript, ES-модули. Сборки нет, внешних зависимостей нет.
+- **Рендер:** SVG-сцена, собственный код без библиотек.
+- **Сервер и инструменты:** Node.js, встроенные модули (`node:http`, `node:fs/promises`). Зависимостей в `package.json` нет.
+- **Данные:** JSON-файлы, схемы — JSON Schema 2020-12 (`shared/schema/`).
+- **Браузер:** Chrome или Edge с отдельным профилем `.cache/browser` (в git не попадает).
 
-```bash
-dotnet build base-uni-ml-cs-final            # сборка
-dotnet run --project base-uni-ml-cs-final -- --cli   # CLI-режим (AiTerminal + InternalTerminalServer на named pipes, Windows-only)
-dotnet run --project base-uni-ml-cs-final    # GUI-режим (Console.ReadKey)
-dotnet test base-uni-ml-cs-final             # тесты (3 файла: шина ×2, HNSW ×1)
+## Запуск
+
+```powershell
+npm start              # сервер + окно браузера
+npm run serve          # только сервер на 127.0.0.1:8080
+npm run open           # открыть окно к работающему серверу
+npm run demo           # пересобрать демо-проект «Склад»
+npm run graph          # пересобрать граф самого интерфейса
+npm run check          # валидатор данных
 ```
 
-## Конфигурация
+Страницы: `/` — стартовая (проекты, создание, переименование, удаление); `/v1/` — интерфейс; `/v1/?project=uninode-gui` — граф самого интерфейса; `/v1/settings.html` — настройки вида.
 
-Файл: **`Config/appconfig.toml`** (TOML, не JSON!). Загрузка — `Config/ConfigurationLoader.cs`, валидация — `Config/ConfigurationValidator.cs`.
+Повторный запуск безопасен: если сервер уже отвечает на `/api/ping`, новый процесс не падает, а открывает окно. Занятый чужим приложением порт — берётся следующий свободный из десяти.
 
-```toml
-[cognitiveBus]
-enableCentralizedManagement = true   # клиенты из конфига вместо endpoint-ов
-enableAbstractionSpace = true        # Пространство Абстракций
-maxMessageSize = 1048576
-defaultTimeout = 30000
+## Проверки
 
-[[cognitiveSystems]]                 # understanding-system (UnderstandingClient)
-[[cognitiveSystems]]                 # fsa-system (FSAClient)
+| Команда | Что проверяет | Ожидание |
+| --- | --- | --- |
+| `node tools/check-imports.mjs` | все ли импорты отдаются сервером | 47 адресов, 0 недоступных |
+| `node tools/check-schema.mjs` | схемы и все файлы `data/` | 11 самопроверок, 759 файлов, 0 ошибок |
+| `node tools/check-data.mjs` | структура уровней и связей | 0 ошибок на 57 уровнях |
+| `node tools/check-labels.mjs` | выход текста за карточки | 0 переполнений |
+| `node tools/check-save.mjs` | очередь записи на подставном `fetch` | 18 проверок |
+| `node tools/smoke.mjs` | интерфейс в headless Chrome | 34 проверки |
+| `node tools/smoke-edit.mjs` | правка графа на копии проекта | 56 проверок |
+
+Headless-порты: `smoke` — 9333, `check-labels` — 9334, `smoke-edit` — 9335. Тесты пишут только в `data/tmp-edit` и `data/tmp-project` и удаляют их в конце.
+
+Перед сдачей правки прогонять минимум `check-imports`, `check-schema`, `check-data`; при изменении стилей — ещё `check-labels` и `smoke`; при изменении правки — `smoke-edit` и `check-save`.
+
+## Структура
+
+```text
+UniNodeGUI/
+├── index.html            стартовая страница: версии, проекты, создание
+├── module.json           корневой модуль проекта (догфудинг)
+├── package.json          скрипты, зависимостей нет
+├── v1/
+│   ├── index.html        оболочка интерфейса
+│   ├── settings.html     настройки вида
+│   ├── styles/           base, shell, panels, scene, overlays, settings
+│   └── app/
+│       ├── main.js       композиционный корень, действия
+│       ├── state.js      единственное состояние (createStore)
+│       ├── boot/         адреса данных, загрузка, маршрут, очередь записи
+│       ├── lib/          DOM/SVG-элементы, форматирование
+│       ├── modules/      scene, viewport, layout, navigation, search, budget, edit
+│       └── shell/        topbar, tabs, splitter, rail, inspector, protocol, statusbar, overlays, preferences
+├── shared/               ядро без DOM
+│   ├── facade/           контракт группы: derivePorts, diffContract, statusOf
+│   ├── graph/            навигация по индексу: pathToLevel, childrenOf, countAtoms
+│   ├── validation/       validateLevel, validateProject
+│   ├── protocol/         формат журнала JSON-RPC 2.0
+│   └── schema/           JSON-схемы формата
+├── tools/                сервер, окно, генераторы, проверки
+├── data/
+│   ├── warehouse/        демо-проект «Склад»: 57 уровней, 618 узлов, 441 атом в корне
+│   └── uninode-gui/      граф интерфейса: 23 модуля, 7 групп, 40 связей
+├── Docs/                 обзор, архитектура, модель данных, протокол, дизайн, карта, ADR, обсуждения
+└── .cache/               профиль браузера и служебные файлы (в git не входит)
 ```
 
-Внимание: `Service/ConfigProvider.cs` читает конфигурацию **также из БД** — два источника правды (известная проблема).
+## Модель данных
 
-## Архитектура (факт)
-
-```
-CognitiveSystem (Program.cs, ручное DI, 479 строк)
-├── CognitiveBus — шина (Channel<T>): pub/sub + request/response + клиенты
-│   └── агрегация финалов fsa.final + understanding.final по correlationId
-├── FSA — логическое полушарие (132 файла)
-│   ├── Matrix/Core — FSAMatrixEngine (спираль: MaxCycles=3, Sufficiency=0.85)
-│   ├── Matrix/Functions — 9 функций: Row1_What F1–F3, Row2_How F4–F6, Row3_When F7–F9
-│   ├── Matrix/Layers — L5…L11, L14; Matrix/Helpers — ActionEvaluator, IntentAnalyzer…
-│   └── Services — FSAEndpoint + партиал-хендлеры, ConvolutionEngine, QueryComplexityAnalyzer
-├── UnderstandingPipeline — 13 активных уровней (L13 Safety удалён из кода)
-│   ├── L1 Surface → L2 Semantic → L3 Contextual → L4 Domain → L5 Strategic
-│   ├── L6 MetaCognitive → L7 Emotional → L8 UserModeling → L9 Philosophical → L10 Universal
-│   ├── L11 ResponseGeneration → L12 ResponseValidation → L14 FeedbackLoop
-│   └── L9–L10 получают allLevelResults для cross-layer анализа
-├── SmartMemory (папка Service/, namespace CognitiveCore.SmartMemory — исторически)
-│   ├── DomainMLMemoryManager — доменные SQLite-БД (источник истины)
-│   ├── HybridSearchService — FTS5 (BM25) + HNSW (768-мерные эмбеддинги)
-│   └── Hnsw/ — HNSW на чистом C# (unsafe SIMD), M=16, efConstruction=200, efSearch=64
-└── AbstractionSpace — сессии абстракций (./Database/abstraction_sessions/)
-Периферия: Calculator, Cli, Api (minimal API), CXD (.dcxd/.tcxd/.vcxd), Config (TOML)
+```text
+data/<проект>/
+├── project.json          манифест: id, name, rootLevel, levels[]
+├── index.json            индекс уровней и узлов
+└── levels/<уровень>/
+    ├── level.json        id, name, parent, ownerNode, nodes[]
+    ├── edges.json        связи уровня
+    └── nodes/<узел>/
+        ├── node.json
+        └── content/      код, промпты, данные
 ```
 
-### Поток данных (по коду)
+**`node.json`** — универсальный контейнер:
 
-1. Запрос → `external.request` (CognitiveBus).
-2. Обрабатывают оба полушария (клиенты из конфига при `enableCentralizedManagement=true`, иначе endpoint-ы).
-3. Память — через `memory.query.request` → `MemoryEndpoint` → SmartMemory.
-4. L6+ получают `allLevelResults`; L9–L10 — кросс-слойный анализ; опыт пишется через `_domainMemory.Save()`.
-5. Финалы: `fsa.final` + `understanding.final` → агрегация в шине → `external.response`.
+| Поле | Смысл |
+| --- | --- |
+| `preset` | подсказка интерфейсу: `group`, `op`, `lua`, `ai`, `const`, `note`, `merge`, `boundary` |
+| `contract` | порты `in` / `out`; для группы совпадают с портами граничных узлов |
+| `params` | опубликованные настройки внутренних узлов (аналог Publish в Fusion) |
+| `content` | `runtime`, `entry`, `note`, `value` |
+| `behavior` | `effect` (`pure` / `read` / `write` / `ext`), `deterministic` |
+| `view` | иконка и цвет |
+| `childLevel` | вложенный уровень; `null` у атома |
+| `position` | координаты на сцене |
 
-### CognitiveBus (Communication/)
+Типы портов: `any`, `num`, `text`, `bool`, `record`, `list`, `stream`. Совместимость: `any` подходит всем, остальные — только сами с собой.
 
-- Топики: `external.request`, `fsa.analysis.complete`, `fsa.final`, `understanding.result/.final/.progress`, `memory.*`, `external.response`.
-- Endpoints: `UnderstandingEndpoint`, `FSAEndpoint`, `MemoryEndpoint`, `SearchBusEndpoint`, `IndexingBusEndpoint`.
-- Клиенты: `UnderstandingClientWrapper`, `FSAClientWrapper` (ICognitiveClient); `DialogueOrchestrator` — оркестрация диалогов.
+## Инварианты
 
-## Структура директорий (факт)
+1. **На входной порт — одна связь** (ADR-0004). Несколько потоков сводятся узлом `merge` (`⋈`).
+2. **Связи только внутри уровня.** Наружу группа отдаёт контракт; между уровнями связей нет (ADR-0003).
+3. **У непустого уровня есть граничные узлы** `in` и `out`; у корневого их нет. Порты фасада группы — буквально порты этих узлов.
+4. **Группа — узел с `childLevel`.** Отдельного типа узла нет (ADR-0002).
+5. **Файловая система = граф.** Структура каталогов совпадает со схемой данных.
+6. **Атомарная запись:** `.tmp` + переименование, очередь, три попытки.
+7. **Бюджет 20–60 узлов на уровень** — ориентир для человека, не ошибка валидатора.
 
-```
-base-uni-ml-cs-final/
-├── Program.cs            — точка входа + CognitiveSystem (композиционный корень)
-├── Config/               — appconfig.toml + загрузчик/валидатор
-├── Communication/        — CognitiveBus, endpoints (Memory/Search/Indexing), DialogueOrchestrator
-├── Service/              — SmartMemory: DomainMLMemoryManager, HybridSearch, Hnsw/, ConfigProvider, UnifiedLogger
-├── Understanding/        — Levels 1–14 (без L13), Pipeline/, Results/, Services/ (Endpoint + партиалы)
-├── FSA/                  — Matrix/ (Core, Functions Row1–3, Helpers, Layers L5–L11+L14), Services/ (FSAEndpoint)
-├── AbstractionSpace/     — сессии абстракций, движки слияния/сравнения
-├── Cognitive/            — интеграция грамматических БЗ (namespace CognitiveCore.KnowledgeBase)
-├── Calculator/           — фасад + endpoint + операции категорий A–E
-├── Cli/                  — AiTerminal, InternalTerminalServer (named pipes), CliInterface
-├── Api/                  — ApiModule.cs (minimal API: /api/health, /api/process)
-├── CXD/                  — CxdDocumentManager, VisualSchemaWriter
-├── Database/             — доменные SQLite-БД, схемы, ApplyMigrations.cs
-├── Docs/                 — документация (см. «Карта документации»)
-├── Tests/                — 3 тест-файла (шина ×2, HNSW ×1)
-└── My_Node_Instance/     — развёрнутая копия узла (артефакты; в git не добавлять)
-```
+## Архитектура
+
+Зависимости направлены только вниз: `data` ← `shared` ← `v1/app` ← оболочка. `shared/` не знает о DOM. Модули приложения не знают друг о друге напрямую — их связывает состояние из `main.js`.
+
+- **Состояние:** `createStore()` в `v1/app/state.js`; глобальных переменных и синглтонов нет.
+- **Данные:** чтение через `boot/load`, запись через очередь `boot/save.js`. В комплексе эти два места заменяются адаптером Моста (ADR-0005), остальное приложение не меняется.
+- **Журнал:** формат JSON-RPC 2.0, транспорт — REST (`/api/...`). Это не JSON-RPC-сервер.
+- **API проектов:** `GET/POST /api/projects`, `PATCH/DELETE /api/projects/<id>`; тела проверяются схемами до записи.
+- **Догфудинг:** `tools/build-graph.mjs` читает `module.json` всех модулей и собирает `data/uninode-gui/`.
 
 ## Правила разработки
 
-### Стиль кодирования
-- **Nullable:** `enable` — использовать `?` / `!`; **не добавлять новые CS86xx-предупреждения** (сейчас 247 — цель снижения).
-- **Языки:** комментарии/логи — русский; идентификаторы — английский.
-- **Error handling:** try-catch с fallback на каждом уровне (graceful degradation).
-- **DI:** явные конструкторы, опциональные параметры с дефолтами; без контейнера.
-- **Размер файлов:** < 500 строк (порог FSA_CODE). Превышение → разбивать на `partial class` в подпапке `<ИмяКласса>/`.
-- **Бэкапы:** НЕ создавать `.bak` — история в git (откат: `git checkout -- <путь>`).
+- **Комментарии и логи — русский, идентификаторы — английский.**
+- **Файл — одна роль, 20–150 строк.** Больше — делить по роли, а не по объёму.
+- **Модуль — папка с `index.js` и `module.json`.** Экспортов 3–7; больше — модуль делает слишком много.
+- **Без сборки и зависимостей.** Новый пакет в `package.json` — только по явному решению.
+- **Без `.bak`.** История в git; откат — `git checkout -- <путь>`.
+- **Ошибки не глотать:** try/catch с осмысленным сообщением и fallback, интерфейс не должен падать из-за одного сбоя.
+- **Правка данных — только через API сервера**, чтобы схемы и атомарная запись не обходились.
+- **Проверки обязательны** после правки: см. таблицу выше.
+- **Документация меняется вместе с кодом:** README, `Docs/`, ADR, протокол обсуждения — в том же изменении.
 
-### Тестирование
-- MSTest, тесты в `Tests/`; HNSW-тесты обязательны к прогону при изменении векторного поиска.
+## Дизайн-система
 
-### Ключевые принципы
-1. Core-логика без внешних зависимостей (HNSW на чистом C#).
-2. Graceful degradation — сбой уровня не роняет систему.
-3. ПА и FSA переключаются конфигом (`enableAbstractionSpace`, `cognitiveSystems[].enabled`).
-4. Опыт пишется в доменную память (`_domainMemory.Save()`).
-5. Новый модуль → endpoint + партиал-хендлеры + клиент-обёртка (единый стиль шины).
-6. Миграции атомарно: код + документация (README/KODA) + конфиг в одном изменении.
+Графитовая палитра по образцу Fusion в DaVinci Resolve: панели отличаются на пару тонов, разделители тонкие, цвет — только сигнал.
 
-## Известные проблемы (полный список — Docs/Анализ 2/03_АНОМАЛИИ_И_ТЕХДОЛГ.md)
+- Фон сцены `--ink #1c1c1c`, панели `--ink2 #232323`, поверхность `--surf #2b2b2b`.
+- Текст `--txt #d9d9d9`, вторичный `--dim #a3a3a3`, служебный `--faint #757575`.
+- Акцент `--dom #6f9dc4`; предупреждение `--amber #c39a3f`; ошибка `--red #bf5c5c`; успех `--ok #7f9f74`.
+- Цвет типа узла — тонкая шапка (9 % непрозрачности) и иконка; карточка нейтральная.
+- Радиусы 3–4 px, шапка 50 px, вкладки 30 px, статус-бар 24 px.
+- Подробности — `Docs/05-Дизайн-система.md`.
 
-- **Namespace ≠ папка:** `Service/` → `CognitiveCore.SmartMemory` (15 файлов), `Cognitive/` → `CognitiveCore.KnowledgeBase`.
-- **Дубли:** `class MatrixFunction` ×6; старые 9 функций (`Bil.cs`…) рядом с новыми F1–F9.
-- **Заглушки:** `CognitiveSystem.StartAsync/StopAsync` — только логи; мёртвый `tasks` в `CognitiveBus.PublishAsync`.
-- **Pending-утечки:** `_pendingRequests` / `_pendingFinalCorrelationIds` без TTL.
-- **Два источника конфига:** TOML + ConfigProvider из БД.
-- **Intent classification** — узкий набор интентов; **SessionManager** — in-memory.
+## Место в комплексе
 
-## Нейро-слой (neuro/ — в разработке)
+Сейчас прототип самостоятельный: файлы в `data/`, локальный сервер, REST. Целевая конфигурация — узел комплекса с Умной памятью и ИИ:
 
-- **Роль:** нейро-модули (модели, а не символьный пайплайн). Understanding сам по себе беседовать не может — L11 подбирает ответ из шаблонов `response_templates` или ретривалом из БД; свободную речь должен дать нейро-слой.
-- **Статус:** `normalizer` — готов и обучен (Sage-FRED-T5-95M + LoRA, JSON stdin/stdout, «запускается из C#»); **генератор — решено (2026-09-29): Koda + Qwen3.5-0.8B (плагин VSCode) вместо RWKV** — RWKV-заготовка из `neuro/config.toml` отменена, свободную речь даёт связка Koda+Qwen3.5, узел остаётся понимающим (сводка спирали + ретривал); `styler` (rut5-base-styler) — заготовка без кода; `requirements.txt` пуст; в C# не подключён (0 ссылок).
-- **Известный конфликт:** нормализация ломает математические выражения — при подключении обязателен bypass по regex-детектору `\d+[+\-*/^]\d+`.
-- Подробности: `Docs/Анализ 2/05_НЕЙРО_СЛОЙ.md`.
+```text
+ПОТОК (GUI) ── протокол обмена ── Мост ── Умная память (файлы БД)
+                                   └───── ИИ (модели, промпты)
+```
 
-## NeuroNode (NeuroNode/ — автономный нейрон-узел, готова база)
-
-Автономный узел «нейрон + память» вне CognitiveCore: ядро познания **NBFSA** (`.cs` править запрещено) + память опыта **«БЫЛ»** на SQLite. Детали — `NeuroNode/README.md`.
-
-- **Структура:** `src/NeuroNode.Memory` (BylTurnMemory: append-only журнал в `byl.db` + векторы в `vectors.db` (партиал BylTurnMemory.Vectors, sealed partial), contentless FTS5, metadata-таблица FastCXD; реестр доменов DatabaseConnectionManager System/Learned/External; DomainMLMemoryManager; DatabaseSettings — раскладка БД из конфига), `src/NeuroNode.App` (мультидоменный узел: NeuronInstance — универсальный нейрон + доменная БД; AddNeuron — динамическое добавление; Repl), `src/NeuroNode.Bus` (NeuroBus: pub/sub на Channel + латентности; NodeConfig — загрузчик Config/NodeConfig.json; NodeOrchestrator — маршрутизация по доменам, параллельно/последовательно по конфигу; Escalation — контракты E0–E5), `src/NeuroNode.Llm` (TextPreprocessor по LLM/rules.json; Analyst/: конвейер S1/S2+Compare, LessonWriter (поле rule в уроках), RuleEvolution (счётчики confirm/refute по правилам, отчёт «правила к пересмотру», кандидаты на новые правила — только отчёт, правка rules.json коммитом человека), LearningReport+Digest, эскалация EscalationRunner+исполнители E0/E1/E3/E5, справочники ReferenceIndexer/GrammarBridge/ReferenceExecutor/ReferenceBootstrapper), `src/NeuroNode.Mcp` (MCP-сервер stdio, протокол 2024-11-05), `src/NeuroNode.Host` (Exe: смоук / `--cli` / `--mcp`, композиция из конфига), `Tests/` (самопроверки `--test`: память, шина, препроцессор, Analyst, уроки, эволюция правил, каркас доменов, обучение, эскалация, справочники — EXIT=0; `--combat` — боевой прогон полного конвейера на живых сервисах с записью в боевые БД; `--migrate` / `--reindex` / `--rebuild` / `--archive` — служебные режимы этапа 1).
-- **Принцип:** нейрон УНИВЕРАЛЕН (спираль одна, абстрактные сущности/связи); специализация = файл БД домена; добавление нейрона = запись в `Config/NodeConfig.json` (neurons[]) + домен, код не меняется. Режим запуска (parallel/seq) — настройка orchestration. Домены coding/dialogue/excel включены в конфиг (шаг 10: каркас доменных БД + детекторы rules.json: sql_keywords, dialogue_question, dialogue_greeting, excel_sheet).
-- **БД — трёхслойная память (этап 1, раскладка в конфиге, не в коде):** `database.*` — `root` (`../Database`), `domainSubfolder` (модульный принцип: домен = подкаталог, базы не свалены), `bylFilePattern` (`byl.db`) + `vectorFilePattern` (`vectors.db`). Корень — `NeuroNode/Database/<домен>/byl.db` (журнал опыта, первичный слой) + `<домен>/vectors.db` (векторы-рефлексы, выводной слой; таблица multi-model: PK record_id+model_id, смена эмбеддера = перезапись строк) + `<домен>/workspace.db` (рабочий набор — выводной слой из журнала, пересобирается `--rebuild`). CWD не влияет. Вектор пишется в vectors.db ДО COMMIT журнала (сбой вектора → откат журнала); поиск — двухшаговый (топ-K из vectors.db → догрузка записей из byl.db по IN(ids)). При старте — идемпотентный bootstrap справочников E3: учебник → `references/`, правила русского языка → `russian_grammar/` (маркеры в metadata).
-- **Жизненный цикл (служебные режимы Tests/):** `--migrate` — разовый перенос старых `memory_<домен>.db` → `byl.db`+`vectors.db` (FTS пересобирается, идемпотентно, старые файлы не удаляются); `--reindex` — пересчёт векторов, журнал не трогается (смена эмбеддера, чистка висячих векторов через ATTACH); `--rebuild` — пересборка workspace.db из журнала (бит-в-бит воспроизводимо, критерий «почему» для отбора); `--archive` — архивация записей журнала старше N дней в zip `Archive/<домен>/<домен>-<ГГГГ-ММ>.zip` (NDJSON; zip проверяется до удаления, удаляется только пересобираемое; журнал — только архивировать). Сессии dialogue: `sessions/<id>/chat.dcxd` — выводная проекция журнала (FastCXD v1.1, provenance в metadata_json блоков).
-- **Прогон:** `dotnet build NeuroNode/src/NeuroNode.Host`; `dotnet run --project NeuroNode/Tests --no-build -- --test` (самопроверки) / `-- --combat` (боевой прогон полного конвейера на живых сервисах GLiNER :8023 + эмбеддер :8026 с записью в боевые БД) / `-- --verify` (экзамен ворот выхода, 24 проверки на временных файлах/БД); конфиг — `NeuroNode/Config/NodeConfig.json` (NEURO_CONFIG/NEURO_DB_DIR). Боевой эмбеддер — nomic-embed-text-v2-moe (:8026, dim=768), Gemma :8021 — legacy для отката.
-- **Верификация (этапы 2–3, ворота V в AnalystPipeline):** трёхточечная — CRYSTAL (интерпретация Compare: красный только Success=false при сработавших детекторах S1, расхождения — учебный сигнал, не блок) → INTENT (точка 2, цель: заявленное пользователем намерение против кандидата символьного контура `IntentDetector` — вопрос/команда/утверждение; расхождение — учебный сигнал, не блок; LLM-кандидат Qwen :8025 — план, порт позже) → DOC (снимок документации: путь/mtime/SHA-256, базовый снимок фиксируется при первом `Capture()`, `Recapture()` — обновление; stale — пометка, не блок). Реестр снимка — metadata experience-домена (ключ `doc_snapshot`); состав файлов — секция `documentation.*` конфига. Verdict(Ok, Reason, Checks) → поле Verification в AnalystResult + строка в ReportLine. Вход намерения: `--ask … --intent <класс>`, REPL `/intent`.
-- **MCP-инструменты:** `neuro_understand` (цикл познания), `neuro_memory_search` (FTS5+LIKE-фолбэк), `neuro_memory_save` (прямая запись опыта).
-- **Справочный слой (уровни 4–6):** учебники русского (Росаков, МРП) в машиночитаемом Markdown — `Docs/Учебники/Рус/TEXTBOOK_MCP/` (оглавление + 10 томов; DOCX/PDF/EPUB/XLSX вне git, `.gitignore`); FTS-индекс в домене `references`; ссылки с маркерами (раздел/пункт/пример) без LLM; урок из ссылки с самопроверкой → БЫЛ; аналитик 5 стадий (ссылка→уроки→грамматика→спираль→LLM); грамматика: SQL-выгрузка 2176 правил → JSON-словарь (`GrammarBridge`).
-- **Ограничения:** MCP-ресурсы/промпты не реализованы; вывод сводки спирали сериализует List именем типа (косметика); эскалации E2/E4 (внешние ресурсы) — заготовки без исполнителей.
-- **Дорожная карта:** `Docs/NeuroNode - план поэтапного ввода языкового функционала.md` — уровни 0–6 сделаны; далее: уровень 7 (доменные нейроны морфологии/синтаксиса), 8 (активное обучение диалогом), 9 (FastCXD-обмен), 10 (самоорганизация реестра).
+Правила: единственный вход — Мост; единственное хранилище — файлы БД Умной памяти; обмен — JSON-RPC 2.0. Дерево `data/` остаётся экспортом и снимком для git. Решение — ADR-0005, требования — §7 документа целей.
 
 ## Карта документации
 
 | Документ | Роль |
-|---|---|
-| `README.md` | Витрина проекта (обзор, стек, ссылки) |
-| `KODA.md` | Этот файл — контекст AI-агента (Koda) |
-| `Docs/Анализ 2/` | Текущий глубокий анализ (метрики, архитектура, аномалии, план P0–P3) |
-| `Docs/architectural-components/` | Справочник модулей (проверять актуальность путей!) |
-| `Docs/LOGGING.md` | Документация логирования |
-| `Docs/NeuroNode - план поэтапного ввода языкового функционала.md` | Дорожная карта NeuroNode (уровни 0–10) |
-| `Docs/Эпистемология NeuroNode - Знания, Опыт и Рефлексы.md` | Теория трёхслойной памяти: знания/опыт/рефлексы (§1–8) |
-| `Docs/Архитектура Нейрона - Специалист против Жидкого Червя.md` | Теория нейрона: ворота, дуга, Голос, планировщик (§1–13) |
-| `Docs/Система Верификации - Три Точки Опоры.md` | Теория верификации: логика/цель/контекст |
-| `Docs/План Реализации - Переход к Трёхслойной Памяти.md` | Этапы внедрения трёхслойной памяти (1, 1б, 2–5) |
-| `Docs/Дизайн этапа 2 - Пятипортовый нейрон и трёхточечная верификация.md` | Дизайн этапа 2 (подтверждён 2026-10-01, дефолты; этап сделан) |
-| `KnowledgeBases/*.md` | Отчёты и гайды по базам знаний |
+| --- | --- |
+| `README.md` | витрина: идея, запуск, версии, структура |
+| `Docs/01-Обзор.md` | что делает интерфейс и для кого |
+| `Docs/02-Архитектура.md` | слои, модули, поток данных, API |
+| `Docs/03-Модель-данных.md` | формат проекта, уровня, узла, связи |
+| `Docs/04-Протокол.md` | журнал действий и его формат |
+| `Docs/05-Дизайн-система.md` | палитра, типографика, компоненты |
+| `Docs/06-Дорожная-карта.md` | версии и планы |
+| `Docs/ADR/` | принятые решения с обоснованием |
+| `Docs/Обсуждение/` | протоколы обсуждений и документ целей |
+| `Docs/Обсуждение/Цели и задачи приложения «ПОТОК».md` | миссия, аудитория, категории узлов, связи, комплекс |
 
+## Ближайшие шаги
+
+- v1.2 «Исполнение»: диспетчер `shared.executor`, прогон по волнам, рекурсивный прогон групп (глубина 8), значения на портах, журнал прогона, Lua 5.5.1 отдельным процессом.
+- Приведение `node.json` к целевой форме: `content.runtime = { kind, entry }`, поле `schema` рядом с контрактом.
+- Логическая целостность: тупики, висяки, циклы без выхода, перегруз уровня — предупреждения `warn`.
+- Интеграция в комплекс по ADR-0005.
