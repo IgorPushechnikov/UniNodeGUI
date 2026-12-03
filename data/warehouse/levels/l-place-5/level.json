@@ -1,0 +1,24 @@
+{
+  "id": "l-place-5",
+  "name": "Пересчёт остатков",
+  "parent": "l-place",
+  "ownerNode": "l-place-g5",
+  "nodes": [
+    "l-place-5-in",
+    "l-place-5-out",
+    "l-place-5-n1",
+    "l-place-5-n2",
+    "l-place-5-n3",
+    "l-place-5-n4",
+    "l-place-5-n5",
+    "l-place-5-ai",
+    "l-place-5-c1",
+    "l-place-5-z1",
+    "l-place-5-m1"
+  ],
+  "camera": {
+    "x": 0,
+    "y": 0,
+    "k": 0.9
+  }
+}

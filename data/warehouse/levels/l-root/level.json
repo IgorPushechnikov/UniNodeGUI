@@ -1,0 +1,22 @@
+{
+  "id": "l-root",
+  "name": "Приложение «Склад»",
+  "parent": null,
+  "ownerNode": null,
+  "nodes": [
+    "l-root-g1",
+    "l-root-g2",
+    "l-root-g3",
+    "l-root-g4",
+    "l-root-g5",
+    "l-root-g6",
+    "l-root-g7",
+    "l-root-g8",
+    "l-root-z1"
+  ],
+  "camera": {
+    "x": 0,
+    "y": 0,
+    "k": 0.9
+  }
+}

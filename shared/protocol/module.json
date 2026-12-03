@@ -1,0 +1,8 @@
+{
+  "id": "shared.protocol",
+  "name": "Протокол",
+  "role": "Записи журнала в формате JSON-RPC 2.0 и их представление",
+  "depends": [],
+  "exports": ["createProtocol", "ARROWS", "kindOf", "formatEntry"],
+  "group": "Общие"
+}

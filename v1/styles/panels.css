@@ -1,0 +1,587 @@
+/* ── левая панель ───────────────────────────────── */
+.tabs {
+  display: flex;
+  gap: 0;
+  padding: 0;
+  flex: none;
+  border-bottom: 1px solid var(--line);
+}
+
+.tab {
+  flex: 1;
+  padding: 8px 4px;
+  border-radius: 0;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--faint);
+  border: none;
+  border-right: 1px solid var(--line);
+  transition: 0.12s;
+}
+
+.tab:last-child {
+  border-right: none;
+}
+
+.tab:hover {
+  color: var(--dim);
+  background: var(--surf2);
+}
+
+.tab.on {
+  color: var(--txt);
+  background: var(--surf);
+  box-shadow: inset 0 -2px 0 var(--dom);
+}
+
+.searchwrap {
+  padding: 6px;
+  flex: none;
+}
+
+.search {
+  width: 100%;
+  height: 26px;
+  border-radius: 4px;
+  background: var(--ink);
+  border: 1px solid var(--line);
+  padding: 0 8px;
+  color: var(--txt);
+  outline: none;
+  font-size: 11.5px;
+  transition: 0.12s;
+}
+
+.search:focus {
+  border-color: var(--line2);
+}
+
+.search::placeholder {
+  color: var(--faint);
+}
+
+.railbody {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 6px 8px;
+  min-height: 0;
+}
+
+.grouplbl {
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  color: var(--faint);
+  text-transform: uppercase;
+  margin: 10px 4px 5px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.grouplbl::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+.entry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 7px;
+  border-radius: 4px;
+  margin-bottom: 2px;
+  background: transparent;
+  border: 1px solid transparent;
+  text-align: left;
+  transition: 0.1s;
+  font-size: 11.5px;
+}
+
+/* Каталог пресетов: плитки добавления узла. */
+.preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.preset {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 7px;
+  border-radius: 3px;
+  background: transparent;
+  border: none;
+  color: var(--dim);
+  font-size: 11px;
+  transition: 0.1s;
+}
+
+.preset:hover {
+  color: var(--txt);
+  background: var(--surf2);
+}
+
+.preset .ic {
+  color: var(--tc, var(--dim));
+  font-size: 12px;
+  line-height: 1;
+  opacity: 0.6;
+}
+
+.entry:hover {
+  background: var(--surf2);
+  border-color: transparent;
+}
+
+.entry.on {
+  background: var(--surf3);
+  border-color: transparent;
+  box-shadow: inset 2px 0 0 var(--dom);
+}
+
+.entry .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  flex: none;
+  background: var(--tc, var(--dim));
+  opacity: 0.85;
+}
+
+.entry .nm {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.entry .kd {
+  font: 500 9px/1 var(--mono);
+  color: var(--faint);
+  padding: 2px 4px;
+  border-radius: 3px;
+  background: var(--ink2);
+}
+
+.entry.sub {
+  padding-left: 20px;
+}
+
+.hit {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 6px 8px;
+  border-radius: 3px;
+  margin-bottom: 2px;
+  background: transparent;
+  border: none;
+  transition: 0.1s;
+}
+
+.hit:hover {
+  background: var(--surf2);
+}
+
+.hit .hn {
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.hit .hp {
+  font-size: 9.5px;
+  color: var(--faint);
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Связь в инспекторе: карточка и кнопка удаления рядом. */
+.link-row {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.link-row .hit {
+  flex: 1;
+  min-width: 0;
+}
+
+.link-row .pbtn {
+  flex: 0 0 auto;
+  margin-bottom: 4px;
+}
+
+/* Порт контракта: имя, тип, удаление. */
+.port-edit {
+  display: grid;
+  grid-template-columns: 1fr 84px auto;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
+.port-edit .pbtn {
+  margin: 0;
+}
+
+/* ── инспектор ──────────────────────────────────── */
+.inspector-head {
+  flex: none;
+  border-bottom: 1px solid var(--line);
+  padding: 8px 8px 0;
+}
+
+.inspector-title {
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--faint);
+  font-weight: 600;
+  margin-bottom: 7px;
+}
+
+.inspector-tabs {
+  display: flex;
+  gap: 0;
+}
+
+.inspector-tab {
+  flex: 1;
+  padding: 6px 2px;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--faint);
+  border-bottom: 2px solid transparent;
+  transition: 0.1s;
+}
+
+.inspector-tab:hover {
+  color: var(--dim);
+}
+
+.inspector-tab.on {
+  color: var(--txt);
+  border-bottom-color: var(--dom);
+}
+
+.inspector-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+  min-height: 0;
+}
+
+.field {
+  margin-bottom: 10px;
+}
+
+.field .pbtn {
+  margin: 0 4px 4px 0;
+}
+
+.hit.issue .hn {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.hit.issue.error .hn {
+  color: var(--red);
+}
+
+.hit.issue.warn .hn {
+  color: var(--amber);
+}
+
+.field > label {
+  display: block;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--faint);
+  margin-bottom: 4px;
+}
+
+.value {
+  font-size: 11.5px;
+  word-break: break-word;
+}
+
+.value.mono {
+  font-family: var(--mono);
+  font-size: 10.5px;
+}
+
+/* Поля правки: тот же ритм, что у значений, но с рамкой. */
+.edit {
+  width: 100%;
+  padding: 4px 6px;
+  border-radius: 4px;
+  background: var(--ink);
+  border: 1px solid var(--line);
+  color: var(--txt);
+  font: 11.5px/1.35 var(--sans);
+}
+
+.edit:focus {
+  outline: none;
+  border-color: var(--line2);
+}
+
+textarea.edit {
+  resize: vertical;
+  min-height: 54px;
+  font: 11px/1.5 var(--mono);
+}
+
+.edit-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+}
+
+.edit-row input[type='checkbox'] {
+  accent-color: var(--dom);
+}
+
+.grid2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+
+.cell {
+  padding: 6px 8px;
+  border-radius: 3px;
+  background: var(--ink);
+  border: none;
+}
+
+.cell b {
+  display: block;
+  font: 600 13px/1.2 var(--mono);
+  color: var(--txt);
+}
+
+.cell span {
+  font-size: 9px;
+  color: var(--faint);
+  letter-spacing: 0.04em;
+}
+
+.port-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 7px;
+  border-radius: 3px;
+  background: var(--ink);
+  border: none;
+  font-size: 10.5px;
+  margin-bottom: 3px;
+}
+
+.port-row .pd {
+  width: 6px;
+  height: 6px;
+  border-radius: 1px;
+  flex: none;
+  background: var(--pc, var(--dim));
+  opacity: 0.9;
+}
+
+.port-row .pn {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.port-row .pt {
+  font: 500 9px/1 var(--mono);
+  color: var(--faint);
+  padding: 2px 4px;
+  border-radius: 3px;
+  background: var(--surf);
+}
+
+.note-box {
+  padding: 7px 8px;
+  border-radius: 4px;
+  background: var(--ink);
+  border: 1px solid var(--line);
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--dim);
+  white-space: pre-wrap;
+  max-height: 220px;
+  overflow: auto;
+}
+
+.status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 7px;
+  border-radius: 3px;
+  font: 600 10px/1.6 var(--mono);
+  border: 1px solid currentColor;
+}
+
+.status-chip.ok {
+  color: var(--ok);
+}
+
+.status-chip.stale {
+  color: var(--amber);
+}
+
+.status-chip.broken {
+  color: var(--red);
+}
+
+.status-chip.frozen {
+  color: var(--blue);
+}
+
+.diff-row {
+  display: flex;
+  gap: 6px;
+  padding: 4px 7px;
+  border-radius: 3px;
+  background: var(--ink);
+  border: none;
+  font-size: 10.5px;
+  margin-bottom: 3px;
+}
+
+.diff-row .kind {
+  font: 600 9px/1.6 var(--mono);
+  text-transform: uppercase;
+  flex: none;
+  width: 58px;
+}
+
+.diff-row.added .kind {
+  color: var(--ok);
+}
+
+.diff-row.removed .kind {
+  color: var(--red);
+}
+
+.diff-row.renamed .kind {
+  color: var(--amber);
+}
+
+.diff-row.widened .kind {
+  color: var(--amber);
+}
+
+.diff-row.narrowed .kind,
+.diff-row.retyped .kind {
+  color: var(--red);
+}
+
+/* ── протокол ───────────────────────────────────── */
+.protocol-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--line);
+  flex: none;
+  font-size: 9.5px;
+  color: var(--faint);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.led {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+
+.protocol-head .sp {
+  flex: 1;
+}
+
+.pbtn {
+  padding: 2px 7px;
+  border-radius: 3px;
+  background: transparent;
+  border: 1px solid transparent;
+  font-size: 10px;
+  color: var(--dim);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.pbtn:hover {
+  color: var(--txt);
+  background: var(--surf2);
+}
+
+.protocol-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 3px 10px 6px;
+  font: 10.5px/1.55 var(--mono);
+  min-height: 0;
+}
+
+.pline {
+  display: flex;
+  gap: 7px;
+  padding: 1px 0;
+}
+
+.pline .pt {
+  color: var(--faint);
+  flex: none;
+}
+
+.pline .pa {
+  flex: none;
+  width: 12px;
+}
+
+.pline.req .pa {
+  color: var(--dim);
+}
+
+.pline.res .pa {
+  color: var(--ok);
+}
+
+.pline.evt .pa {
+  color: var(--amber);
+}
+
+.pline.err .pa {
+  color: var(--red);
+}
+
+.pline .pm {
+  color: var(--txt);
+  font-weight: 500;
+}
+
+.pline .pp {
+  color: var(--dim);
+  word-break: break-all;
+}

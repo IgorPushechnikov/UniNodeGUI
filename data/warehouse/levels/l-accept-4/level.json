@@ -1,0 +1,24 @@
+{
+  "id": "l-accept-4",
+  "name": "Распределение партий",
+  "parent": "l-accept",
+  "ownerNode": "l-accept-g4",
+  "nodes": [
+    "l-accept-4-in",
+    "l-accept-4-out",
+    "l-accept-4-n1",
+    "l-accept-4-n2",
+    "l-accept-4-n3",
+    "l-accept-4-n4",
+    "l-accept-4-n5",
+    "l-accept-4-n6",
+    "l-accept-4-n7",
+    "l-accept-4-ai",
+    "l-accept-4-m1"
+  ],
+  "camera": {
+    "x": 0,
+    "y": 0,
+    "k": 0.9
+  }
+}

@@ -1,0 +1,126 @@
+:root {
+  /* Нейтральная графитовая гамма: панели отличаются на пару тонов,
+     цвет остаётся для портов, статусов и одного акцента. */
+  --ink: #1c1c1c;
+  --ink2: #232323;
+  --surf: #2b2b2b;
+  --surf2: #313131;
+  --surf3: #3a3a3a;
+  --line: #383838;
+  --line2: #4a4a4a;
+  --txt: #d9d9d9;
+  --dim: #a3a3a3;
+  --faint: #757575;
+  --dom: #6f9dc4;
+  --dom2: #8fb9d6;
+  --acc: #d3a24e;
+  --amber: #c39a3f;
+  --mag: #a5809b;
+  --red: #bf5c5c;
+  --blue: #7d9fc4;
+  --ok: #7f9f74;
+  --vio: #948cb0;
+
+  /* Типы узлов — приглушённые оттенки: различают, но не спорят. */
+  --t-group: #8fb9d6;
+  --t-op: #a8b07c;
+  --t-lua: #7f9bb8;
+  --t-ai: #c2a06a;
+  --t-const: #8fa8b8;
+  --t-note: #a88a9e;
+  --t-boundary: #7fa8a8;
+  --t-merge: #9a92b8;
+
+  --mono: ui-monospace, "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
+  --sans: "Inter", "Segoe UI", system-ui, sans-serif;
+  --r: 8px;
+  --grid: 34px;
+  --inspector-w: 330px;
+  --rail-w: 262px;
+  --protocol-h: 132px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--ink);
+  color: var(--txt);
+  font: 13px/1.45 var(--sans);
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  border: none;
+  background: none;
+}
+
+:focus-visible {
+  outline: 1px solid var(--dom);
+  outline-offset: 1px;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--ink2);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border-radius: 99px;
+  border: 2px solid var(--ink2);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--line2);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) var(--ink2);
+}
+
+.mono {
+  font-family: var(--mono);
+}
+
+.muted {
+  color: var(--faint);
+}
+
+.empty {
+  padding: 16px 10px;
+  text-align: center;
+  color: var(--faint);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

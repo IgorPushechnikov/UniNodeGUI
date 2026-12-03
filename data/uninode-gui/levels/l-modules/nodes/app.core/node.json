@@ -1,0 +1,58 @@
+{
+  "id": "app.core",
+  "title": "Сборка и состояние",
+  "preset": "op",
+  "contract": {
+    "in": [
+      {
+        "id": "app.core-i1",
+        "name": "app.boot",
+        "type": "any"
+      },
+      {
+        "id": "app.core-i2",
+        "name": "app.lib",
+        "type": "any"
+      },
+      {
+        "id": "app.core-i3",
+        "name": "app.shell",
+        "type": "any"
+      },
+      {
+        "id": "app.core-i4",
+        "name": "app.modules",
+        "type": "any"
+      },
+      {
+        "id": "app.core-i5",
+        "name": "shared.protocol",
+        "type": "any"
+      }
+    ],
+    "out": [
+      {
+        "id": "app.core-o1",
+        "name": "экспорт",
+        "type": "any"
+      }
+    ]
+  },
+  "params": [],
+  "content": {
+    "note": "Точка входа, хранилище состояния, настройки вида"
+  },
+  "behavior": {
+    "effect": "pure",
+    "deterministic": true
+  },
+  "view": {
+    "icon": "◆",
+    "color": "op"
+  },
+  "childLevel": null,
+  "position": {
+    "x": 1040,
+    "y": -59
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "id": "app.layout",
+  "title": "Раскладка",
+  "preset": "op",
+  "contract": {
+    "in": [
+      {
+        "id": "app.layout-i1",
+        "name": "app.scene",
+        "type": "any"
+      }
+    ],
+    "out": [
+      {
+        "id": "app.layout-o1",
+        "name": "экспорт",
+        "type": "any"
+      }
+    ]
+  },
+  "params": [],
+  "content": {
+    "note": "Габариты набора узлов и камера вписывания"
+  },
+  "behavior": {
+    "effect": "pure",
+    "deterministic": true
+  },
+  "view": {
+    "icon": "◆",
+    "color": "group"
+  },
+  "childLevel": null,
+  "position": {
+    "x": 1380,
+    "y": -236
+  }
+}

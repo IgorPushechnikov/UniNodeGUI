@@ -1,0 +1,63 @@
+{
+  "id": "app.shell",
+  "title": "Оболочка",
+  "preset": "op",
+  "contract": {
+    "in": [
+      {
+        "id": "app.shell-i1",
+        "name": "app.lib",
+        "type": "any"
+      },
+      {
+        "id": "app.shell-i2",
+        "name": "app.boot",
+        "type": "any"
+      },
+      {
+        "id": "app.shell-i3",
+        "name": "shared.graph",
+        "type": "any"
+      },
+      {
+        "id": "app.shell-i4",
+        "name": "shared.protocol",
+        "type": "any"
+      },
+      {
+        "id": "app.shell-i5",
+        "name": "app.search",
+        "type": "any"
+      },
+      {
+        "id": "app.shell-i6",
+        "name": "app.budget",
+        "type": "any"
+      }
+    ],
+    "out": [
+      {
+        "id": "app.shell-o1",
+        "name": "экспорт",
+        "type": "any"
+      }
+    ]
+  },
+  "params": [],
+  "content": {
+    "note": "Панели: верх, вкладки уровней, каталог, инспектор, протокол, статус, меню, настройки, границы панелей"
+  },
+  "behavior": {
+    "effect": "pure",
+    "deterministic": true
+  },
+  "view": {
+    "icon": "◆",
+    "color": "const"
+  },
+  "childLevel": null,
+  "position": {
+    "x": 2060,
+    "y": -59
+  }
+}

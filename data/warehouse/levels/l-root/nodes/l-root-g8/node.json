@@ -1,0 +1,36 @@
+{
+  "id": "l-root-g8",
+  "title": "Служебное",
+  "preset": "group",
+  "contract": {
+    "in": [
+      {
+        "id": "l-service-in-o1",
+        "name": "документ",
+        "type": "record"
+      }
+    ],
+    "out": [
+      {
+        "id": "l-service-out-i1",
+        "name": "итог",
+        "type": "record"
+      }
+    ]
+  },
+  "params": [],
+  "content": {},
+  "behavior": {
+    "effect": "pure",
+    "deterministic": true
+  },
+  "view": {
+    "icon": "⊞",
+    "color": "group"
+  },
+  "childLevel": "l-service",
+  "position": {
+    "x": 680,
+    "y": 180
+  }
+}

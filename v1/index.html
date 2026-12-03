@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%230c1e26'/%3E%3Ccircle cx='8' cy='8' r='3' fill='%23b6f24a'/%3E%3C/svg%3E">
+<title>ПОТОК · узловой интерфейс v1</title>
+<link rel="stylesheet" href="styles/base.css">
+<link rel="stylesheet" href="styles/shell.css">
+<link rel="stylesheet" href="styles/scene.css">
+<link rel="stylesheet" href="styles/panels.css">
+<link rel="stylesheet" href="styles/overlays.css">
+<script type="importmap">
+{
+  "imports": {
+    "@shared/": "../shared/",
+    "@app/": "./app/"
+  }
+}
+</script>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <a class="brand" href="../index.html" title="Стартовая страница">
+      <div class="mark"></div>
+      <div>
+        <div class="bname">ПОТОК</div>
+        <div class="bsub" id="project-name">УУИ · v1.1</div>
+      </div>
+    </a>
+    <nav class="crumbs" id="crumbs" aria-label="Путь по уровням"></nav>
+    <div class="counters">
+      <div class="counter hi"><b id="c-rendered">0</b><span>на экране</span></div>
+      <div class="counter"><b id="c-total">0</b><span>узлов всего</span></div>
+      <div class="counter"><b id="c-atoms">0</b><span>атомов</span></div>
+    </div>
+    <div class="tools">
+      <button class="tb" id="btn-newproject" title="Новый проект">＋</button>
+      <button class="tb" id="btn-home" title="Стартовая страница">⌂</button>
+      <button class="tb" id="btn-window" title="Открыть уровень в новом окне">⧉</button>
+      <button class="tb" id="btn-settings" title="Настройки">⚙</button>
+      <button class="runbtn" id="btn-run" disabled title="Исполнение появится в v1.2">▶ Прогон</button>
+    </div>
+  </header>
+
+  <nav class="leveltabs" id="leveltabs" aria-label="Открытые уровни" hidden></nav>
+
+  <div class="workspace">
+    <aside class="rail" id="rail">
+      <div class="tabs" id="rail-tabs">
+        <button class="tab on" data-tab="catalog">Каталог</button>
+        <button class="tab" data-tab="structure">Структура</button>
+        <button class="tab" data-tab="bookmarks">Закладки</button>
+      </div>
+      <div class="searchwrap">
+        <input class="search" id="search" placeholder="Поиск по всему проекту…" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="railbody" id="rail-body"></div>
+    </aside>
+
+    <div class="gutter gutter-v" id="gutter-rail" title="Потянуть: ширина каталога"></div>
+
+    <section class="stage" id="stage">
+      <svg id="scene" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <pattern id="grid-pattern" width="34" height="34" patternUnits="userSpaceOnUse">
+            <circle class="gdot" cx="1.5" cy="1.5" r="1.2"></circle>
+          </pattern>
+        </defs>
+        <g id="world">
+          <rect id="grid-rect" x="-50000" y="-50000" width="100000" height="100000" fill="url(#grid-pattern)"></rect>
+          <g id="edges"></g>
+          <g id="nodes"></g>
+        </g>
+        <rect id="marquee" display="none"></rect>
+      </svg>
+
+      <div class="emptylevel" id="empty-level" hidden>
+        <b>Уровень пуст</b>
+        <span>Добавьте узел из каталога слева или перетащите плитку на сцену.</span>
+      </div>
+
+      <div class="hud">
+        <div class="hchip">зум <b id="hud-zoom">100%</b></div>
+        <div class="hchip">детализация <b id="hud-lod">полная</b></div>
+        <div class="hchip">связей <b id="hud-edges">0</b></div>
+        <div class="hchip" id="hud-fps">— к/с</div>
+      </div>
+
+      <div class="zoomer">
+        <button class="zb" id="z-in" title="Приблизить">+</button>
+        <button class="zb" id="z-out" title="Отдалить">−</button>
+        <button class="zb" id="z-fit" title="Вписать (F)">⛶</button>
+        <button class="zb" id="z-up" title="Уровень выше (Esc)">↑</button>
+      </div>
+
+      <div class="minimap" id="minimap"><svg id="minimap-svg" viewBox="0 0 182 118" preserveAspectRatio="none"></svg></div>
+
+      <div class="hint" id="hint">
+        <kbd>2×клик</kbd> по группе — войти в уровень · <kbd>Esc</kbd> — назад ·
+        <kbd>колесо</kbd> — зум · <kbd>F</kbd> — вписать · <kbd>ПКМ</kbd> — меню
+      </div>
+
+      <div class="loading" id="loading">загрузка уровня…</div>
+    </section>
+
+    <aside class="inspector" id="inspector">
+      <div class="inspector-head">
+        <div class="inspector-title" id="inspector-title">Инспектор</div>
+        <div class="inspector-tabs" id="inspector-tabs">
+          <button class="inspector-tab on" data-tab="properties">Свойства</button>
+          <button class="inspector-tab" data-tab="contract">Контракт</button>
+          <button class="inspector-tab" data-tab="content">Содержимое</button>
+          <button class="inspector-tab" data-tab="links">Связи</button>
+        </div>
+      </div>
+      <div class="inspector-body" id="inspector-body"></div>
+    </aside>
+
+    <div class="gutter gutter-v" id="gutter-inspector" title="Потянуть: ширина инспектора"></div>
+  </div>
+
+  <section class="protocol" id="protocol">
+    <div class="gutter gutter-h" id="gutter-protocol" title="Потянуть: высота протокола"></div>
+    <header class="protocol-head">
+      <span class="led"></span>
+      <span>Протокол · json-rpc 2.0</span>
+      <span class="sp"></span>
+      <button class="pbtn" id="btn-copy">Копировать</button>
+      <button class="pbtn" id="btn-clear">Очистить</button>
+      <button class="pbtn" id="btn-collapse">▾</button>
+    </header>
+    <div class="protocol-body" id="protocol-body"></div>
+  </section>
+
+  <footer class="statusbar">
+    <div>зум <b id="st-zoom">100%</b> · детализация <b id="st-lod">полная</b> · связей <b id="st-edges">0</b> · к/с <b id="st-fps">0</b> · запись <b id="st-save">нет</b></div>
+    <div>бюджет <b id="st-budget">0%</b> · свёрнуто <b id="st-folded">0</b> · глубина <b id="st-depth">0</b></div>
+  </footer>
+</div>
+
+<div class="ctx" id="ctx"></div>
+<div class="toasts" id="toasts"></div>
+
+<script>
+(function () {
+  function show(message) {
+    var el = document.getElementById('loading');
+    if (!el) return;
+    el.textContent = message;
+    el.classList.remove('hidden');
+  }
+  window.addEventListener('error', function (event) {
+    var target = event.target;
+    if (target && target !== window && target.src) show('Не загрузился файл: ' + target.src);
+    else show('Ошибка: ' + (event.message || 'неизвестно'));
+  }, true);
+  window.addEventListener('unhandledrejection', function (event) {
+    show('Ошибка: ' + (event.reason && event.reason.message ? event.reason.message : event.reason));
+  });
+})();
+</script>
+
+<script type="module">
+import('./app/main.js').catch(function (error) {
+  var el = document.getElementById('loading');
+  if (!el) return;
+  el.textContent = 'Ошибка загрузки: ' + error.message;
+  el.classList.remove('hidden');
+});
+</script>
+</body>
+</html>

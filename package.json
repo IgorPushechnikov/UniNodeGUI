@@ -1,0 +1,14 @@
+{
+  "name": "uninode-gui",
+  "private": true,
+  "type": "module",
+  "description": "Прототип узлового интерфейса: без сборки и зависимостей",
+  "scripts": {
+    "start": "node tools/serve.mjs --open",
+    "serve": "node tools/serve.mjs",
+    "open": "node tools/open.mjs",
+    "demo": "node tools/gen-demo.mjs",
+    "graph": "node tools/build-graph.mjs",
+    "check": "node tools/check-data.mjs"
+  }
+}

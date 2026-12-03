@@ -1,0 +1,22 @@
+{
+  "id": "l-service",
+  "name": "Служебное",
+  "parent": "l-root",
+  "ownerNode": "l-root-g8",
+  "nodes": [
+    "l-service-in",
+    "l-service-out",
+    "l-service-g1",
+    "l-service-g2",
+    "l-service-g3",
+    "l-service-g4",
+    "l-service-g5",
+    "l-service-g6",
+    "l-service-m1"
+  ],
+  "camera": {
+    "x": 0,
+    "y": 0,
+    "k": 0.9
+  }
+}

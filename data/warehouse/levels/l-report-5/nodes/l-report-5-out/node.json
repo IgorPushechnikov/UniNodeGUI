@@ -1,0 +1,30 @@
+{
+  "id": "l-report-5-out",
+  "title": "Выход",
+  "preset": "boundary",
+  "contract": {
+    "in": [
+      {
+        "id": "l-report-5-out-i1",
+        "name": "итог",
+        "type": "any"
+      }
+    ],
+    "out": []
+  },
+  "params": [],
+  "content": {},
+  "behavior": {
+    "effect": "pure",
+    "deterministic": true
+  },
+  "view": {
+    "icon": "⇤"
+  },
+  "childLevel": null,
+  "position": {
+    "x": 1640,
+    "y": 0
+  },
+  "boundary": "out"
+}

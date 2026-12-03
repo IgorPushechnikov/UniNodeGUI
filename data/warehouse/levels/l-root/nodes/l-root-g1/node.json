@@ -1,0 +1,36 @@
+{
+  "id": "l-root-g1",
+  "title": "Приёмка",
+  "preset": "group",
+  "contract": {
+    "in": [
+      {
+        "id": "l-accept-in-o1",
+        "name": "документ",
+        "type": "record"
+      }
+    ],
+    "out": [
+      {
+        "id": "l-accept-out-i1",
+        "name": "итог",
+        "type": "record"
+      }
+    ]
+  },
+  "params": [],
+  "content": {},
+  "behavior": {
+    "effect": "pure",
+    "deterministic": true
+  },
+  "view": {
+    "icon": "⊞",
+    "color": "group"
+  },
+  "childLevel": "l-accept",
+  "position": {
+    "x": 360,
+    "y": -180
+  }
+}

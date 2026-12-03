@@ -1,0 +1,23 @@
+{
+  "id": "l-pick-5",
+  "name": "Контроль комплектности",
+  "parent": "l-pick",
+  "ownerNode": "l-pick-g5",
+  "nodes": [
+    "l-pick-5-in",
+    "l-pick-5-out",
+    "l-pick-5-n1",
+    "l-pick-5-n2",
+    "l-pick-5-n3",
+    "l-pick-5-n4",
+    "l-pick-5-n5",
+    "l-pick-5-n6",
+    "l-pick-5-ai",
+    "l-pick-5-m1"
+  ],
+  "camera": {
+    "x": 0,
+    "y": 0,
+    "k": 0.9
+  }
+}

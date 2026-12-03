@@ -1,0 +1,103 @@
+{
+  "edges": [
+    {
+      "id": "e-l-accept-1",
+      "from": {
+        "node": "l-accept-in",
+        "port": "l-accept-in-o1"
+      },
+      "to": {
+        "node": "l-accept-g1",
+        "port": "l-accept-1-in-o1"
+      }
+    },
+    {
+      "id": "e-l-accept-2",
+      "from": {
+        "node": "l-accept-in",
+        "port": "l-accept-in-o1"
+      },
+      "to": {
+        "node": "l-accept-g4",
+        "port": "l-accept-4-in-o1"
+      }
+    },
+    {
+      "id": "e-l-accept-3",
+      "from": {
+        "node": "l-accept-g1",
+        "port": "l-accept-1-out-i1"
+      },
+      "to": {
+        "node": "l-accept-g2",
+        "port": "l-accept-2-in-o1"
+      }
+    },
+    {
+      "id": "e-l-accept-4",
+      "from": {
+        "node": "l-accept-g4",
+        "port": "l-accept-4-out-i1"
+      },
+      "to": {
+        "node": "l-accept-g5",
+        "port": "l-accept-5-in-o1"
+      }
+    },
+    {
+      "id": "e-l-accept-5",
+      "from": {
+        "node": "l-accept-g2",
+        "port": "l-accept-2-out-i1"
+      },
+      "to": {
+        "node": "l-accept-g3",
+        "port": "l-accept-3-in-o1"
+      }
+    },
+    {
+      "id": "e-l-accept-6",
+      "from": {
+        "node": "l-accept-g5",
+        "port": "l-accept-5-out-i1"
+      },
+      "to": {
+        "node": "l-accept-g6",
+        "port": "l-accept-6-in-o1"
+      }
+    },
+    {
+      "id": "e-l-accept-7",
+      "from": {
+        "node": "l-accept-g3",
+        "port": "l-accept-3-out-i1"
+      },
+      "to": {
+        "node": "l-accept-m1",
+        "port": "l-accept-m1-i1"
+      }
+    },
+    {
+      "id": "e-l-accept-8",
+      "from": {
+        "node": "l-accept-g6",
+        "port": "l-accept-6-out-i1"
+      },
+      "to": {
+        "node": "l-accept-m1",
+        "port": "l-accept-m1-i2"
+      }
+    },
+    {
+      "id": "e-l-accept-9",
+      "from": {
+        "node": "l-accept-m1",
+        "port": "l-accept-m1-o1"
+      },
+      "to": {
+        "node": "l-accept-out",
+        "port": "l-accept-out-i1"
+      }
+    }
+  ]
+}

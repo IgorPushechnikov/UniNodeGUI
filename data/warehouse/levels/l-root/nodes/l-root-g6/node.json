@@ -1,0 +1,36 @@
+{
+  "id": "l-root-g6",
+  "title": "Отчёты",
+  "preset": "group",
+  "contract": {
+    "in": [
+      {
+        "id": "l-report-in-o1",
+        "name": "документ",
+        "type": "record"
+      }
+    ],
+    "out": [
+      {
+        "id": "l-report-out-i1",
+        "name": "итог",
+        "type": "record"
+      }
+    ]
+  },
+  "params": [],
+  "content": {},
+  "behavior": {
+    "effect": "pure",
+    "deterministic": true
+  },
+  "view": {
+    "icon": "⊞",
+    "color": "group"
+  },
+  "childLevel": "l-report",
+  "position": {
+    "x": 1000,
+    "y": 0
+  }
+}

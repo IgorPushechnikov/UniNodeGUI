@@ -1,0 +1,8 @@
+{
+  "id": "app.lib",
+  "name": "Помощники DOM",
+  "role": "Создание элементов, очистка, ограничения, форматирование чисел",
+  "depends": [],
+  "exports": ["htmlEl", "svgEl", "clear", "clamp", "fmt"],
+  "group": "Ядро"
+}

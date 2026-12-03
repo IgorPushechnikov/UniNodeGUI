@@ -1,0 +1,114 @@
+{
+  "edges": [
+    {
+      "id": "e-l-pick-4-1",
+      "from": {
+        "node": "l-pick-4-in",
+        "port": "l-pick-4-in-o1"
+      },
+      "to": {
+        "node": "l-pick-4-n1",
+        "port": "l-pick-4-n1-i1"
+      }
+    },
+    {
+      "id": "e-l-pick-4-2",
+      "from": {
+        "node": "l-pick-4-in",
+        "port": "l-pick-4-in-o2"
+      },
+      "to": {
+        "node": "l-pick-4-n4",
+        "port": "l-pick-4-n4-i1"
+      }
+    },
+    {
+      "id": "e-l-pick-4-3",
+      "from": {
+        "node": "l-pick-4-n1",
+        "port": "l-pick-4-n1-o1"
+      },
+      "to": {
+        "node": "l-pick-4-n2",
+        "port": "l-pick-4-n2-i1"
+      }
+    },
+    {
+      "id": "e-l-pick-4-4",
+      "from": {
+        "node": "l-pick-4-n4",
+        "port": "l-pick-4-n4-o1"
+      },
+      "to": {
+        "node": "l-pick-4-n5",
+        "port": "l-pick-4-n5-i1"
+      }
+    },
+    {
+      "id": "e-l-pick-4-5",
+      "from": {
+        "node": "l-pick-4-n2",
+        "port": "l-pick-4-n2-o1"
+      },
+      "to": {
+        "node": "l-pick-4-n3",
+        "port": "l-pick-4-n3-i1"
+      }
+    },
+    {
+      "id": "e-l-pick-4-6",
+      "from": {
+        "node": "l-pick-4-n5",
+        "port": "l-pick-4-n5-o1"
+      },
+      "to": {
+        "node": "l-pick-4-ai",
+        "port": "l-pick-4-ai-i1"
+      }
+    },
+    {
+      "id": "e-l-pick-4-7",
+      "from": {
+        "node": "l-pick-4-n3",
+        "port": "l-pick-4-n3-o1"
+      },
+      "to": {
+        "node": "l-pick-4-m1",
+        "port": "l-pick-4-m1-i1"
+      }
+    },
+    {
+      "id": "e-l-pick-4-8",
+      "from": {
+        "node": "l-pick-4-ai",
+        "port": "l-pick-4-ai-o1"
+      },
+      "to": {
+        "node": "l-pick-4-m1",
+        "port": "l-pick-4-m1-i2"
+      }
+    },
+    {
+      "id": "e-l-pick-4-9",
+      "from": {
+        "node": "l-pick-4-m1",
+        "port": "l-pick-4-m1-o1"
+      },
+      "to": {
+        "node": "l-pick-4-out",
+        "port": "l-pick-4-out-i1"
+      }
+    },
+    {
+      "id": "e-l-pick-4-10",
+      "from": {
+        "node": "l-pick-4-c1",
+        "port": "l-pick-4-c1-o1"
+      },
+      "to": {
+        "node": "l-pick-4-n1",
+        "port": "l-pick-4-n1-i2"
+      }
+    }
+  ]
+}

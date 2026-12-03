@@ -1,0 +1,24 @@
+{
+  "id": "l-integ-4",
+  "name": "Выгрузка статусов",
+  "parent": "l-integ",
+  "ownerNode": "l-integ-g4",
+  "nodes": [
+    "l-integ-4-in",
+    "l-integ-4-out",
+    "l-integ-4-n1",
+    "l-integ-4-n2",
+    "l-integ-4-n3",
+    "l-integ-4-n4",
+    "l-integ-4-n5",
+    "l-integ-4-n6",
+    "l-integ-4-n7",
+    "l-integ-4-ai",
+    "l-integ-4-m1"
+  ],
+  "camera": {
+    "x": 0,
+    "y": 0,
+    "k": 0.9
+  }
+}

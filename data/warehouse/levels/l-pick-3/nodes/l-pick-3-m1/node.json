@@ -1,0 +1,41 @@
+{
+  "id": "l-pick-3-m1",
+  "title": "Объединение",
+  "preset": "merge",
+  "contract": {
+    "in": [
+      {
+        "id": "l-pick-3-m1-i1",
+        "name": "Получить курс",
+        "type": "record"
+      },
+      {
+        "id": "l-pick-3-m1-i2",
+        "name": "ИИ: сверить формулировки",
+        "type": "text"
+      }
+    ],
+    "out": [
+      {
+        "id": "l-pick-3-m1-o1",
+        "name": "поток",
+        "type": "any"
+      }
+    ]
+  },
+  "params": [],
+  "content": {},
+  "behavior": {
+    "effect": "pure",
+    "deterministic": true
+  },
+  "view": {
+    "icon": "⋈",
+    "color": "merge"
+  },
+  "childLevel": null,
+  "position": {
+    "x": 1320,
+    "y": 0
+  }
+}

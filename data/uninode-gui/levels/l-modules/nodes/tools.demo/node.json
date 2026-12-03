@@ -1,0 +1,32 @@
+{
+  "id": "tools.demo",
+  "title": "Генератор демо",
+  "preset": "op",
+  "contract": {
+    "in": [],
+    "out": [
+      {
+        "id": "tools.demo-o1",
+        "name": "экспорт",
+        "type": "any"
+      }
+    ]
+  },
+  "params": [],
+  "content": {
+    "note": "Словарь, порты, раскладка и запись проекта «Склад»"
+  },
+  "behavior": {
+    "effect": "pure",
+    "deterministic": true
+  },
+  "view": {
+    "icon": "◆",
+    "color": "ai"
+  },
+  "childLevel": null,
+  "position": {
+    "x": 2400,
+    "y": 59
+  }
+}

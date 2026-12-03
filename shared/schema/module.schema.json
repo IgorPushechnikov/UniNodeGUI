@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://uninode.local/schema/module.schema.json",
+  "title": "Паспорт модуля",
+  "description": "Лежит в каждой папке модуля. Из этих файлов собирается граф самого интерфейса.",
+  "type": "object",
+  "required": ["id", "name", "role", "depends", "exports"],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9.-]*$" },
+    "name": { "type": "string", "minLength": 1 },
+    "role": { "type": "string", "minLength": 1 },
+    "depends": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "exports": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "group": { "type": "string" }
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "id": "l-service-g1",
+  "title": "Права доступа",
+  "preset": "group",
+  "contract": {
+    "in": [
+      {
+        "id": "l-service-1-in-o1",
+        "name": "документ",
+        "type": "record"
+      },
+      {
+        "id": "l-service-1-in-o2",
+        "name": "параметр",
+        "type": "text"
+      }
+    ],
+    "out": [
+      {
+        "id": "l-service-1-out-i1",
+        "name": "итог",
+        "type": "any"
+      }
+    ]
+  },
+  "params": [],
+  "content": {},
+  "behavior": {
+    "effect": "pure",
+    "deterministic": true
+  },
+  "view": {
+    "icon": "⊞",
+    "color": "group"
+  },
+  "childLevel": "l-service-1",
+  "position": {
+    "x": 360,
+    "y": -90
+  }
+}

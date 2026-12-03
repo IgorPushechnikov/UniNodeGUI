@@ -1,0 +1,32 @@
+{
+  "id": "app.styles",
+  "title": "Стили",
+  "preset": "op",
+  "contract": {
+    "in": [],
+    "out": [
+      {
+        "id": "app.styles-o1",
+        "name": "экспорт",
+        "type": "any"
+      }
+    ]
+  },
+  "params": [],
+  "content": {
+    "note": "Тёмная тема «Поток»: оболочка, сцена, панели, наложения, настройки"
+  },
+  "behavior": {
+    "effect": "pure",
+    "deterministic": true
+  },
+  "view": {
+    "icon": "◆",
+    "color": "const"
+  },
+  "childLevel": null,
+  "position": {
+    "x": 2060,
+    "y": 59
+  }
+}

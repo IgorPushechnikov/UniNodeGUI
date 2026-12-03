@@ -1,0 +1,41 @@
+{
+  "id": "l-integ-g3",
+  "title": "Приём заказов",
+  "preset": "group",
+  "contract": {
+    "in": [
+      {
+        "id": "l-integ-3-in-o1",
+        "name": "документ",
+        "type": "record"
+      },
+      {
+        "id": "l-integ-3-in-o2",
+        "name": "параметр",
+        "type": "text"
+      }
+    ],
+    "out": [
+      {
+        "id": "l-integ-3-out-i1",
+        "name": "итог",
+        "type": "any"
+      }
+    ]
+  },
+  "params": [],
+  "content": {},
+  "behavior": {
+    "effect": "pure",
+    "deterministic": true
+  },
+  "view": {
+    "icon": "⊞",
+    "color": "group"
+  },
+  "childLevel": "l-integ-3",
+  "position": {
+    "x": 1000,
+    "y": -90
+  }
+}

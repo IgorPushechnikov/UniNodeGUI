@@ -1,0 +1,41 @@
+{
+  "id": "l-integ-2-m1",
+  "title": "Объединение",
+  "preset": "merge",
+  "contract": {
+    "in": [
+      {
+        "id": "l-integ-2-m1-i1",
+        "name": "Соединить строки",
+        "type": "record"
+      },
+      {
+        "id": "l-integ-2-m1-i2",
+        "name": "Проверить остаток",
+        "type": "num"
+      }
+    ],
+    "out": [
+      {
+        "id": "l-integ-2-m1-o1",
+        "name": "поток",
+        "type": "any"
+      }
+    ]
+  },
+  "params": [],
+  "content": {},
+  "behavior": {
+    "effect": "pure",
+    "deterministic": true
+  },
+  "view": {
+    "icon": "⋈",
+    "color": "merge"
+  },
+  "childLevel": null,
+  "position": {
+    "x": 1320,
+    "y": 0
+  }
+}

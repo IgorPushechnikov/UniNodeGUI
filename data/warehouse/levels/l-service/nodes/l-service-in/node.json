@@ -1,0 +1,30 @@
+{
+  "id": "l-service-in",
+  "title": "Вход",
+  "preset": "boundary",
+  "contract": {
+    "in": [],
+    "out": [
+      {
+        "id": "l-service-in-o1",
+        "name": "документ",
+        "type": "record"
+      }
+    ]
+  },
+  "params": [],
+  "content": {},
+  "behavior": {
+    "effect": "pure",
+    "deterministic": true
+  },
+  "view": {
+    "icon": "⇥"
+  },
+  "childLevel": null,
+  "position": {
+    "x": 0,
+    "y": 0
+  },
+  "boundary": "in"
+}

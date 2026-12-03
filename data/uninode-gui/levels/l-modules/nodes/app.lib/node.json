@@ -1,0 +1,32 @@
+{
+  "id": "app.lib",
+  "title": "Помощники DOM",
+  "preset": "op",
+  "contract": {
+    "in": [],
+    "out": [
+      {
+        "id": "app.lib-o1",
+        "name": "экспорт",
+        "type": "any"
+      }
+    ]
+  },
+  "params": [],
+  "content": {
+    "note": "Создание элементов, очистка, ограничения, форматирование чисел"
+  },
+  "behavior": {
+    "effect": "pure",
+    "deterministic": true
+  },
+  "view": {
+    "icon": "◆",
+    "color": "op"
+  },
+  "childLevel": null,
+  "position": {
+    "x": 1040,
+    "y": 59
+  }
+}

@@ -1,0 +1,407 @@
+{
+  "format": "uninode/1.0",
+  "id": "warehouse",
+  "name": "Приложение «Склад»",
+  "rootLevel": "l-root",
+  "levels": [
+    {
+      "id": "l-root",
+      "name": "Приложение «Склад»",
+      "parent": null,
+      "ownerNode": null,
+      "atoms": 441
+    },
+    {
+      "id": "l-accept-1",
+      "name": "Разбор накладной",
+      "parent": "l-accept",
+      "ownerNode": "l-accept-g1",
+      "atoms": 9
+    },
+    {
+      "id": "l-accept-2",
+      "name": "Сверка артикулов",
+      "parent": "l-accept",
+      "ownerNode": "l-accept-g2",
+      "atoms": 9
+    },
+    {
+      "id": "l-accept-3",
+      "name": "Контроль сроков",
+      "parent": "l-accept",
+      "ownerNode": "l-accept-g3",
+      "atoms": 10
+    },
+    {
+      "id": "l-accept-4",
+      "name": "Распределение партий",
+      "parent": "l-accept",
+      "ownerNode": "l-accept-g4",
+      "atoms": 9
+    },
+    {
+      "id": "l-accept-5",
+      "name": "Регистрация поставки",
+      "parent": "l-accept",
+      "ownerNode": "l-accept-g5",
+      "atoms": 10
+    },
+    {
+      "id": "l-accept-6",
+      "name": "Печать этикеток",
+      "parent": "l-accept",
+      "ownerNode": "l-accept-g6",
+      "atoms": 9
+    },
+    {
+      "id": "l-accept",
+      "name": "Приёмка",
+      "parent": "l-root",
+      "ownerNode": "l-root-g1",
+      "atoms": 56
+    },
+    {
+      "id": "l-place-1",
+      "name": "Выбор ячейки",
+      "parent": "l-place",
+      "ownerNode": "l-place-g1",
+      "atoms": 10
+    },
+    {
+      "id": "l-place-2",
+      "name": "Проверка вместимости",
+      "parent": "l-place",
+      "ownerNode": "l-place-g2",
+      "atoms": 9
+    },
+    {
+      "id": "l-place-3",
+      "name": "Маршрут кладовщика",
+      "parent": "l-place",
+      "ownerNode": "l-place-g3",
+      "atoms": 10
+    },
+    {
+      "id": "l-place-4",
+      "name": "Фиксация размещения",
+      "parent": "l-place",
+      "ownerNode": "l-place-g4",
+      "atoms": 9
+    },
+    {
+      "id": "l-place-5",
+      "name": "Пересчёт остатков",
+      "parent": "l-place",
+      "ownerNode": "l-place-g5",
+      "atoms": 9
+    },
+    {
+      "id": "l-place-6",
+      "name": "Печать ярлыков",
+      "parent": "l-place",
+      "ownerNode": "l-place-g6",
+      "atoms": 10
+    },
+    {
+      "id": "l-place",
+      "name": "Размещение",
+      "parent": "l-root",
+      "ownerNode": "l-root-g2",
+      "atoms": 57
+    },
+    {
+      "id": "l-pick-1",
+      "name": "Волна отбора",
+      "parent": "l-pick",
+      "ownerNode": "l-pick-g1",
+      "atoms": 9
+    },
+    {
+      "id": "l-pick-2",
+      "name": "Маршрут по ячейкам",
+      "parent": "l-pick",
+      "ownerNode": "l-pick-g2",
+      "atoms": 10
+    },
+    {
+      "id": "l-pick-3",
+      "name": "Скан штрихкода",
+      "parent": "l-pick",
+      "ownerNode": "l-pick-g3",
+      "atoms": 9
+    },
+    {
+      "id": "l-pick-4",
+      "name": "Подбор партии",
+      "parent": "l-pick",
+      "ownerNode": "l-pick-g4",
+      "atoms": 9
+    },
+    {
+      "id": "l-pick-5",
+      "name": "Контроль комплектности",
+      "parent": "l-pick",
+      "ownerNode": "l-pick-g5",
+      "atoms": 8
+    },
+    {
+      "id": "l-pick-6",
+      "name": "Упаковка",
+      "parent": "l-pick",
+      "ownerNode": "l-pick-g6",
+      "atoms": 9
+    },
+    {
+      "id": "l-pick",
+      "name": "Отбор",
+      "parent": "l-root",
+      "ownerNode": "l-root-g3",
+      "atoms": 54
+    },
+    {
+      "id": "l-ship-1",
+      "name": "Сборка заказа",
+      "parent": "l-ship",
+      "ownerNode": "l-ship-g1",
+      "atoms": 11
+    },
+    {
+      "id": "l-ship-2",
+      "name": "Проверка адреса",
+      "parent": "l-ship",
+      "ownerNode": "l-ship-g2",
+      "atoms": 9
+    },
+    {
+      "id": "l-ship-3",
+      "name": "Расчёт доставки",
+      "parent": "l-ship",
+      "ownerNode": "l-ship-g3",
+      "atoms": 11
+    },
+    {
+      "id": "l-ship-4",
+      "name": "Формирование накладной",
+      "parent": "l-ship",
+      "ownerNode": "l-ship-g4",
+      "atoms": 8
+    },
+    {
+      "id": "l-ship-5",
+      "name": "Передача перевозчику",
+      "parent": "l-ship",
+      "ownerNode": "l-ship-g5",
+      "atoms": 9
+    },
+    {
+      "id": "l-ship-6",
+      "name": "Закрытие рейса",
+      "parent": "l-ship",
+      "ownerNode": "l-ship-g6",
+      "atoms": 8
+    },
+    {
+      "id": "l-ship",
+      "name": "Отгрузка",
+      "parent": "l-root",
+      "ownerNode": "l-root-g4",
+      "atoms": 56
+    },
+    {
+      "id": "l-stock-1",
+      "name": "Подготовка ведомости",
+      "parent": "l-stock",
+      "ownerNode": "l-stock-g1",
+      "atoms": 9
+    },
+    {
+      "id": "l-stock-2",
+      "name": "Обход зон",
+      "parent": "l-stock",
+      "ownerNode": "l-stock-g2",
+      "atoms": 10
+    },
+    {
+      "id": "l-stock-3",
+      "name": "Сверка факта",
+      "parent": "l-stock",
+      "ownerNode": "l-stock-g3",
+      "atoms": 11
+    },
+    {
+      "id": "l-stock-4",
+      "name": "Расчёт расхождений",
+      "parent": "l-stock",
+      "ownerNode": "l-stock-g4",
+      "atoms": 10
+    },
+    {
+      "id": "l-stock-5",
+      "name": "Корректировка",
+      "parent": "l-stock",
+      "ownerNode": "l-stock-g5",
+      "atoms": 11
+    },
+    {
+      "id": "l-stock-6",
+      "name": "Отчёт комиссии",
+      "parent": "l-stock",
+      "ownerNode": "l-stock-g6",
+      "atoms": 7
+    },
+    {
+      "id": "l-stock",
+      "name": "Инвентаризация",
+      "parent": "l-root",
+      "ownerNode": "l-root-g5",
+      "atoms": 58
+    },
+    {
+      "id": "l-report-1",
+      "name": "Сбор данных",
+      "parent": "l-report",
+      "ownerNode": "l-report-g1",
+      "atoms": 9
+    },
+    {
+      "id": "l-report-2",
+      "name": "Сводка по дням",
+      "parent": "l-report",
+      "ownerNode": "l-report-g2",
+      "atoms": 9
+    },
+    {
+      "id": "l-report-3",
+      "name": "Остатки на дату",
+      "parent": "l-report",
+      "ownerNode": "l-report-g3",
+      "atoms": 9
+    },
+    {
+      "id": "l-report-4",
+      "name": "Обороты",
+      "parent": "l-report",
+      "ownerNode": "l-report-g4",
+      "atoms": 9
+    },
+    {
+      "id": "l-report-5",
+      "name": "Выгрузка в файл",
+      "parent": "l-report",
+      "ownerNode": "l-report-g5",
+      "atoms": 10
+    },
+    {
+      "id": "l-report-6",
+      "name": "Рассылка",
+      "parent": "l-report",
+      "ownerNode": "l-report-g6",
+      "atoms": 9
+    },
+    {
+      "id": "l-report",
+      "name": "Отчёты",
+      "parent": "l-root",
+      "ownerNode": "l-root-g6",
+      "atoms": 55
+    },
+    {
+      "id": "l-integ-1",
+      "name": "Обмен с 1С",
+      "parent": "l-integ",
+      "ownerNode": "l-integ-g1",
+      "atoms": 8
+    },
+    {
+      "id": "l-integ-2",
+      "name": "Синхронизация справочников",
+      "parent": "l-integ",
+      "ownerNode": "l-integ-g2",
+      "atoms": 9
+    },
+    {
+      "id": "l-integ-3",
+      "name": "Приём заказов",
+      "parent": "l-integ",
+      "ownerNode": "l-integ-g3",
+      "atoms": 9
+    },
+    {
+      "id": "l-integ-4",
+      "name": "Выгрузка статусов",
+      "parent": "l-integ",
+      "ownerNode": "l-integ-g4",
+      "atoms": 9
+    },
+    {
+      "id": "l-integ-5",
+      "name": "Журнал обмена",
+      "parent": "l-integ",
+      "ownerNode": "l-integ-g5",
+      "atoms": 10
+    },
+    {
+      "id": "l-integ-6",
+      "name": "Обработка ошибок",
+      "parent": "l-integ",
+      "ownerNode": "l-integ-g6",
+      "atoms": 7
+    },
+    {
+      "id": "l-integ",
+      "name": "Интеграции",
+      "parent": "l-root",
+      "ownerNode": "l-root-g7",
+      "atoms": 52
+    },
+    {
+      "id": "l-service-1",
+      "name": "Права доступа",
+      "parent": "l-service",
+      "ownerNode": "l-service-g1",
+      "atoms": 8
+    },
+    {
+      "id": "l-service-2",
+      "name": "Расписание смен",
+      "parent": "l-service",
+      "ownerNode": "l-service-g2",
+      "atoms": 8
+    },
+    {
+      "id": "l-service-3",
+      "name": "Резервное копирование",
+      "parent": "l-service",
+      "ownerNode": "l-service-g3",
+      "atoms": 11
+    },
+    {
+      "id": "l-service-4",
+      "name": "Очистка журналов",
+      "parent": "l-service",
+      "ownerNode": "l-service-g4",
+      "atoms": 8
+    },
+    {
+      "id": "l-service-5",
+      "name": "Настройки склада",
+      "parent": "l-service",
+      "ownerNode": "l-service-g5",
+      "atoms": 10
+    },
+    {
+      "id": "l-service-6",
+      "name": "Мониторинг",
+      "parent": "l-service",
+      "ownerNode": "l-service-g6",
+      "atoms": 8
+    },
+    {
+      "id": "l-service",
+      "name": "Служебное",
+      "parent": "l-root",
+      "ownerNode": "l-root-g8",
+      "atoms": 53
+    }
+  ]
+}

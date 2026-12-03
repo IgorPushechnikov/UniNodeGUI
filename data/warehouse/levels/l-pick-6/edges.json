@@ -1,0 +1,125 @@
+{
+  "edges": [
+    {
+      "id": "e-l-pick-6-1",
+      "from": {
+        "node": "l-pick-6-in",
+        "port": "l-pick-6-in-o1"
+      },
+      "to": {
+        "node": "l-pick-6-n1",
+        "port": "l-pick-6-n1-i1"
+      }
+    },
+    {
+      "id": "e-l-pick-6-2",
+      "from": {
+        "node": "l-pick-6-in",
+        "port": "l-pick-6-in-o2"
+      },
+      "to": {
+        "node": "l-pick-6-n4",
+        "port": "l-pick-6-n4-i1"
+      }
+    },
+    {
+      "id": "e-l-pick-6-3",
+      "from": {
+        "node": "l-pick-6-in",
+        "port": "l-pick-6-in-o1"
+      },
+      "to": {
+        "node": "l-pick-6-n7",
+        "port": "l-pick-6-n7-i1"
+      }
+    },
+    {
+      "id": "e-l-pick-6-4",
+      "from": {
+        "node": "l-pick-6-n1",
+        "port": "l-pick-6-n1-o1"
+      },
+      "to": {
+        "node": "l-pick-6-n2",
+        "port": "l-pick-6-n2-i1"
+      }
+    },
+    {
+      "id": "e-l-pick-6-5",
+      "from": {
+        "node": "l-pick-6-n4",
+        "port": "l-pick-6-n4-o1"
+      },
+      "to": {
+        "node": "l-pick-6-n5",
+        "port": "l-pick-6-n5-i1"
+      }
+    },
+    {
+      "id": "e-l-pick-6-6",
+      "from": {
+        "node": "l-pick-6-n7",
+        "port": "l-pick-6-n7-o1"
+      },
+      "to": {
+        "node": "l-pick-6-ai",
+        "port": "l-pick-6-ai-i1"
+      }
+    },
+    {
+      "id": "e-l-pick-6-7",
+      "from": {
+        "node": "l-pick-6-n2",
+        "port": "l-pick-6-n2-o1"
+      },
+      "to": {
+        "node": "l-pick-6-n3",
+        "port": "l-pick-6-n3-i1"
+      }
+    },
+    {
+      "id": "e-l-pick-6-8",
+      "from": {
+        "node": "l-pick-6-n5",
+        "port": "l-pick-6-n5-o1"
+      },
+      "to": {
+        "node": "l-pick-6-n6",
+        "port": "l-pick-6-n6-i1"
+      }
+    },
+    {
+      "id": "e-l-pick-6-9",
+      "from": {
+        "node": "l-pick-6-n3",
+        "port": "l-pick-6-n3-o1"
+      },
+      "to": {
+        "node": "l-pick-6-m1",
+        "port": "l-pick-6-m1-i1"
+      }
+    },
+    {
+      "id": "e-l-pick-6-10",
+      "from": {
+        "node": "l-pick-6-n6",
+        "port": "l-pick-6-n6-o1"
+      },
+      "to": {
+        "node": "l-pick-6-m1",
+        "port": "l-pick-6-m1-i2"
+      }
+    },
+    {
+      "id": "e-l-pick-6-11",
+      "from": {
+        "node": "l-pick-6-m1",
+        "port": "l-pick-6-m1-o1"
+      },
+      "to": {
+        "node": "l-pick-6-out",
+        "port": "l-pick-6-out-i1"
+      }
+    }
+  ]
+}

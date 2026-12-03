@@ -1,0 +1,36 @@
+{
+  "id": "l-integ-5-n7",
+  "title": "Отправить уведомление",
+  "preset": "op",
+  "contract": {
+    "in": [
+      {
+        "id": "l-integ-5-n7-i1",
+        "name": "вход",
+        "type": "any"
+      }
+    ],
+    "out": [
+      {
+        "id": "l-integ-5-n7-o1",
+        "name": "итог",
+        "type": "record"
+      }
+    ]
+  },
+  "params": [],
+  "content": {},
+  "behavior": {
+    "effect": "pure",
+    "deterministic": true
+  },
+  "view": {
+    "icon": "ОП",
+    "color": "op"
+  },
+  "childLevel": null,
+  "position": {
+    "x": 360,
+    "y": 180
+  }
+}

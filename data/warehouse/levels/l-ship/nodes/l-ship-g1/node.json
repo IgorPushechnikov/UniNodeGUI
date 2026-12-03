@@ -1,0 +1,41 @@
+{
+  "id": "l-ship-g1",
+  "title": "Сборка заказа",
+  "preset": "group",
+  "contract": {
+    "in": [
+      {
+        "id": "l-ship-1-in-o1",
+        "name": "документ",
+        "type": "record"
+      },
+      {
+        "id": "l-ship-1-in-o2",
+        "name": "параметр",
+        "type": "text"
+      }
+    ],
+    "out": [
+      {
+        "id": "l-ship-1-out-i1",
+        "name": "итог",
+        "type": "any"
+      }
+    ]
+  },
+  "params": [],
+  "content": {},
+  "behavior": {
+    "effect": "pure",
+    "deterministic": true
+  },
+  "view": {
+    "icon": "⊞",
+    "color": "group"
+  },
+  "childLevel": "l-ship-1",
+  "position": {
+    "x": 360,
+    "y": -90
+  }
+}

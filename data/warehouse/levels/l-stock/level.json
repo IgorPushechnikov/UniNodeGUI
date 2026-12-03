@@ -1,0 +1,22 @@
+{
+  "id": "l-stock",
+  "name": "Инвентаризация",
+  "parent": "l-root",
+  "ownerNode": "l-root-g5",
+  "nodes": [
+    "l-stock-in",
+    "l-stock-out",
+    "l-stock-g1",
+    "l-stock-g2",
+    "l-stock-g3",
+    "l-stock-g4",
+    "l-stock-g5",
+    "l-stock-g6",
+    "l-stock-m1"
+  ],
+  "camera": {
+    "x": 0,
+    "y": 0,
+    "k": 0.9
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "id": "app.boot",
+  "title": "Загрузка и маршрут",
+  "preset": "op",
+  "contract": {
+    "in": [],
+    "out": [
+      {
+        "id": "app.boot-o1",
+        "name": "экспорт",
+        "type": "any"
+      }
+    ]
+  },
+  "params": [],
+  "content": {
+    "note": "Адреса данных, кеш загрузки, маршрут в адресной строке"
+  },
+  "behavior": {
+    "effect": "pure",
+    "deterministic": true
+  },
+  "view": {
+    "icon": "◆",
+    "color": "op"
+  },
+  "childLevel": null,
+  "position": {
+    "x": 1040,
+    "y": -177
+  }
+}

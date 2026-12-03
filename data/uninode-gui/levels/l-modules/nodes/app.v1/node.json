@@ -1,0 +1,53 @@
+{
+  "id": "app.v1",
+  "title": "Версия v1",
+  "preset": "op",
+  "contract": {
+    "in": [
+      {
+        "id": "app.v1-i1",
+        "name": "app.core",
+        "type": "any"
+      },
+      {
+        "id": "app.v1-i2",
+        "name": "app.shell",
+        "type": "any"
+      },
+      {
+        "id": "app.v1-i3",
+        "name": "app.modules",
+        "type": "any"
+      },
+      {
+        "id": "app.v1-i4",
+        "name": "shared",
+        "type": "any"
+      }
+    ],
+    "out": [
+      {
+        "id": "app.v1-o1",
+        "name": "экспорт",
+        "type": "any"
+      }
+    ]
+  },
+  "params": [],
+  "content": {
+    "note": "Рабочий прототип узлового интерфейса"
+  },
+  "behavior": {
+    "effect": "pure",
+    "deterministic": true
+  },
+  "view": {
+    "icon": "◆",
+    "color": "op"
+  },
+  "childLevel": null,
+  "position": {
+    "x": 1040,
+    "y": 177
+  }
+}

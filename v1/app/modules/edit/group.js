@@ -1,0 +1,414 @@
+import { validateLevel } from '@shared/validation/index.js';
+import { loadLevel } from '../../boot/load.js';
+
+/**
+ * Свёртка выделения в группу.
+ *
+ * Выбранные узлы переезжают на новый уровень, а в текущем остаётся один
+ * групповой узел. Всё, что пересекало границу, превращается в порты фасада:
+ * внешние входящие связи — во входы группы, внутренние исходящие — в выходы.
+ *
+ * Это единственная правка, которая трогает сразу несколько файлов проекта,
+ * поэтому она собирает полный снимок «до» и пишет его обратно при отмене.
+ */
+const clone = (value) => structuredClone(value);
+
+function uniqueId(base, taken) {
+  if (!taken.has(base)) return base;
+  let index = 2;
+  while (taken.has(`${base}-${index}`)) index += 1;
+  return `${base}-${index}`;
+}
+
+function shiftPositions(nodes) {
+  const minX = Math.min(...nodes.map((node) => node.position.x));
+  const minY = Math.min(...nodes.map((node) => node.position.y));
+  return nodes.map((node) => ({
+    ...node,
+    position: { x: node.position.x - minX + 80, y: node.position.y - minY + 80 }
+  }));
+}
+
+export function createGrouping({ store, saver, history, onCommit }) {
+  function snapshot() {
+    const state = store.get();
+    return {
+      level: clone(state.level),
+      nodes: clone(state.nodes),
+      edges: clone(state.edges),
+      project: clone(state.project),
+      index: clone(state.index),
+      selectedId: state.selectedId,
+      selectedIds: [...(state.selectedIds ?? [])]
+    };
+  }
+
+  function apply(snap) {
+    const levelIds = new Set((snap.project?.levels ?? []).map((level) => level.id));
+    store.set({
+      level: snap.level,
+      nodes: snap.nodes,
+      edges: snap.edges,
+      project: snap.project,
+      index: snap.index,
+      selectedId: snap.selectedId,
+      selectedIds: snap.selectedIds,
+      statuses: {},
+      issues: validateLevel(snap.level, snap.nodes, snap.edges, { levelIds })
+    });
+  }
+
+  function collapse(ids) {
+    const state = store.get();
+    const { projectId, levelId, level, nodes, edges, project, index } = state;
+    const picked = nodes.filter((node) => ids.includes(node.id));
+
+    if (picked.length < 2) return { ok: false, error: 'нужно выделить хотя бы два узла' };
+    if (picked.some((node) => node.preset === 'boundary')) {
+      return { ok: false, error: 'граничные узлы уровня не сворачиваются' };
+    }
+    if (!project || !index) return { ok: false, error: 'проект ещё не загружен' };
+
+    const inside = (id) => ids.includes(id);
+    const incoming = edges.filter((edge) => !inside(edge.from.node) && inside(edge.to.node));
+    const outgoing = edges.filter((edge) => inside(edge.from.node) && !inside(edge.to.node));
+    const inner = edges.filter((edge) => inside(edge.from.node) && inside(edge.to.node));
+
+    const taken = new Set([...index.nodes.map((item) => item.id), ...nodes.map((node) => node.id)]);
+    const groupId = uniqueId(`grp-${levelId.replace(/^l-/, '')}`, taken);
+    const childLevelId = uniqueId(`l-${groupId}`, new Set(project.levels.map((item) => item.id)));
+
+    const inPorts = [];
+    const inByKey = new Map();
+    for (const edge of incoming) {
+      const key = `${edge.from.node}::${edge.from.port}`;
+      if (inByKey.has(key)) continue;
+      const source = nodes.find((node) => node.id === edge.from.node);
+      const port = source?.contract.out.find((item) => item.id === edge.from.port);
+      const facade = {
+        id: `${childLevelId}-in-o${inPorts.length + 1}`,
+        name: port?.name ?? edge.from.port,
+        type: port?.type ?? 'any'
+      };
+      inByKey.set(key, { facade, edge });
+      inPorts.push(facade);
+    }
+
+    const outPorts = [];
+    const outByKey = new Map();
+    for (const edge of outgoing) {
+      const key = `${edge.from.node}::${edge.from.port}`;
+      let entry = outByKey.get(key);
+      if (!entry) {
+        const source = nodes.find((node) => node.id === edge.from.node);
+        const port = source?.contract.out.find((item) => item.id === edge.from.port);
+        entry = {
+          facade: {
+            id: `${childLevelId}-out-i${outPorts.length + 1}`,
+            name: port?.name ?? edge.from.port,
+            type: port?.type ?? 'any'
+          },
+          targets: []
+        };
+        outByKey.set(key, entry);
+        outPorts.push(entry.facade);
+      }
+      entry.targets.push(edge);
+    }
+
+    const centroid = {
+      x: Math.round(picked.reduce((sum, node) => sum + node.position.x, 0) / picked.length),
+      y: Math.round(picked.reduce((sum, node) => sum + node.position.y, 0) / picked.length)
+    };
+
+    const title = picked.length <= 3 ? picked.map((node) => node.title).join(', ') : `Группа: ${picked.length} узла`;
+    const groupNode = {
+      id: groupId,
+      title,
+      preset: 'group',
+      contract: { in: inPorts, out: outPorts },
+      params: [],
+      content: { note: `Свёрнуто из узлов: ${picked.map((node) => node.title).join(', ')}` },
+      behavior: { effect: 'pure', deterministic: true },
+      view: { icon: '▣', color: 'group' },
+      childLevel: childLevelId,
+      position: centroid
+    };
+
+    const innerNodes = shiftPositions(picked);
+    const inNode = {
+      id: `${childLevelId}-in`,
+      title: 'Вход',
+      preset: 'boundary',
+      boundary: 'in',
+      contract: { in: [], out: inPorts.map((port) => ({ ...port })) },
+      params: [],
+      content: {},
+      behavior: { effect: 'pure', deterministic: true },
+      view: { icon: '▶', color: 'boundary' },
+      childLevel: null,
+      position: { x: 0, y: 200 }
+    };
+    const outNode = {
+      id: `${childLevelId}-out`,
+      title: 'Выход',
+      preset: 'boundary',
+      boundary: 'out',
+      contract: { in: outPorts.map((port) => ({ ...port })), out: [] },
+      params: [],
+      content: {},
+      behavior: { effect: 'pure', deterministic: true },
+      view: { icon: '■', color: 'boundary' },
+      childLevel: null,
+      position: { x: 900, y: 200 }
+    };
+
+    const childNodes = [...innerNodes, inNode, outNode];
+    let sequence = 0;
+    const childEdge = (from, to) => ({ id: `e-${childLevelId.replace(/^l-/, '')}-${(sequence += 1)}`, from, to });
+    const childEdges = [
+      ...inner.map((edge) => childEdge({ ...edge.from }, { ...edge.to })),
+      ...[...inByKey.values()].map((entry) =>
+        childEdge({ node: inNode.id, port: entry.facade.id }, { ...entry.edge.to })
+      ),
+      ...[...outByKey.values()].flatMap((entry) =>
+        entry.targets.map((edge) => childEdge({ ...edge.from }, { node: outNode.id, port: entry.facade.id }))
+      )
+    ];
+
+    const rest = edges.filter((edge) => !inside(edge.from.node) && !inside(edge.to.node));
+    const parentEdge = (from, to) => ({ id: `e-${levelId.replace(/^l-/, '')}-${(sequence += 1)}`, from, to });
+    const parentEdges = [
+      ...rest,
+      ...[...inByKey.values()].map((entry) => parentEdge({ ...entry.edge.from }, { node: groupId, port: entry.facade.id })),
+      ...[...outByKey.values()].flatMap((entry) =>
+        entry.targets.map((edge) => parentEdge({ node: groupId, port: entry.facade.id }, { ...edge.to }))
+      )
+    ];
+
+    const nextLevel = {
+      ...level,
+      nodes: [...level.nodes.filter((id) => !inside(id)), groupId]
+    };
+    const nextNodes = [...nodes.filter((node) => !inside(node.id)), groupNode];
+    const parentAtoms = nextNodes.filter((node) => node.preset !== 'boundary').length;
+    const nextProject = {
+      ...project,
+      levels: [
+        ...project.levels.map((item) => (item.id === levelId ? { ...item, atoms: parentAtoms } : item)),
+        { id: childLevelId, name: title, parent: levelId, ownerNode: groupId, atoms: picked.length }
+      ]
+    };
+    const nextIndex = {
+      nodes: [
+        ...index.nodes.filter((item) => !inside(item.id)),
+        { id: groupId, level: levelId, title, preset: 'group' },
+        ...picked.map((node) => ({ id: node.id, level: childLevelId, title: node.title, preset: node.preset }))
+      ]
+    };
+    const childLevel = {
+      id: childLevelId,
+      name: title,
+      parent: levelId,
+      ownerNode: groupId,
+      nodes: childNodes.map((node) => node.id),
+      camera: { x: 0, y: 0, k: 0.9 }
+    };
+
+    const before = snapshot();
+    const after = {
+      level: nextLevel,
+      nodes: nextNodes,
+      edges: parentEdges,
+      project: nextProject,
+      index: nextIndex,
+      selectedId: groupId,
+      selectedIds: [groupId]
+    };
+
+    // Узел группы пишется отдельно: при отмене его файл удаляется.
+    const writeParent = (next, direction) => {
+      if (direction === 'redo') {
+        saver.createLevel(projectId, childLevel);
+        for (const node of childNodes) saver.node(projectId, childLevelId, node);
+        saver.edges(projectId, childLevelId, childEdges);
+        for (const id of ids) saver.removeNode(projectId, levelId, id);
+        saver.node(projectId, levelId, groupNode);
+      } else {
+        saver.removeNode(projectId, levelId, groupId);
+        saver.removeLevel(projectId, childLevelId);
+        for (const node of picked) saver.node(projectId, levelId, node);
+      }
+      saver.edges(projectId, levelId, next.edges);
+      saver.level(projectId, levelId, next.level);
+      saver.project(projectId, next.project);
+      saver.index(projectId, next.index);
+    };
+
+    apply(after);
+    writeParent(after, 'redo');
+
+    const entry = {
+      label: `свёртка в группу: ${title}`,
+      undo: () => {
+        apply(clone(before));
+        writeParent(before, 'undo');
+      },
+      redo: () => {
+        apply(clone(after));
+        writeParent(after, 'redo');
+      }
+    };
+    history.push(entry);
+    onCommit?.({ label: entry.label, issues: store.get().issues });
+    return saver.flush().then(() => ({ ok: true, levelId: childLevelId, nodeId: groupId }));
+  }
+
+  /**
+   * Разворот группы — обратная операция к свёртке.
+   *
+   * Узлы вложенного уровня возвращаются на место группы, внешние связи
+   * восстанавливаются через порты фасада: входящая связь в порт фасада
+   * находит внутреннюю связь от границы «вход» и подключается к её концу.
+   * Сам уровень после разворота удаляется.
+   */
+  async function expand(groupId) {
+    const state = store.get();
+    const { projectId, levelId, level, nodes, edges, project, index } = state;
+    const group = nodes.find((node) => node.id === groupId);
+    if (!group?.childLevel) return { ok: false, error: 'это не группа' };
+    if (!project || !index) return { ok: false, error: 'проект ещё не загружен' };
+
+    const childId = group.childLevel;
+    let child;
+    try {
+      child = await loadLevel(projectId, childId);
+    } catch (error) {
+      return { ok: false, error: `вложенный уровень не прочитан: ${error.message}` };
+    }
+
+    const boundaryIn = child.nodes.find((node) => node.boundary === 'in');
+    const boundaryOut = child.nodes.find((node) => node.boundary === 'out');
+    const inner = child.nodes.filter((node) => node.preset !== 'boundary');
+    if (inner.length === 0) return { ok: false, error: 'внутри группы нет узлов' };
+
+    const touching = edges.filter((edge) => edge.from.node === groupId || edge.to.node === groupId);
+    const hasIn = touching.some((edge) => edge.to.node === groupId);
+    const hasOut = touching.some((edge) => edge.from.node === groupId);
+    if (hasIn && !boundaryIn) return { ok: false, error: 'у группы нет узла «вход»: входящие связи некуда вернуть' };
+    if (hasOut && !boundaryOut) return { ok: false, error: 'у группы нет узла «выход»: исходящие связи некуда вернуть' };
+
+    // Внутренние узлы встают вокруг места группы, сохраняя взаимное расположение.
+    const cx = inner.reduce((sum, node) => sum + node.position.x, 0) / inner.length;
+    const cy = inner.reduce((sum, node) => sum + node.position.y, 0) / inner.length;
+    const placed = inner.map((node) => ({
+      ...node,
+      position: {
+        x: Math.round(node.position.x + group.position.x - cx),
+        y: Math.round(node.position.y + group.position.y - cy)
+      }
+    }));
+    const innerIds = new Set(inner.map((node) => node.id));
+
+    const taken = new Set(edges.map((edge) => edge.id));
+    const stem = `e-${levelId.replace(/^l-/, '')}`;
+    let sequence = 0;
+    const nextEdgeId = () => {
+      let id;
+      do {
+        sequence += 1;
+        id = `${stem}-${sequence}`;
+      } while (taken.has(id));
+      taken.add(id);
+      return id;
+    };
+
+    const restored = [];
+    for (const edge of touching) {
+      if (edge.to.node === groupId) {
+        const innerEdge = child.edges.find((item) => item.from.node === boundaryIn.id && item.from.port === edge.to.port);
+        if (innerEdge) restored.push({ id: nextEdgeId(), from: { ...edge.from }, to: { ...innerEdge.to } });
+      } else {
+        const innerEdge = child.edges.find((item) => item.to.node === boundaryOut.id && item.to.port === edge.from.port);
+        if (innerEdge) restored.push({ id: nextEdgeId(), from: { ...innerEdge.from }, to: { ...edge.to } });
+      }
+    }
+
+    const moved = child.edges
+      .filter((edge) => innerIds.has(edge.from.node) && innerIds.has(edge.to.node))
+      .map((edge) => ({ id: nextEdgeId(), from: { ...edge.from }, to: { ...edge.to } }));
+
+    const nextEdges = [
+      ...edges.filter((edge) => edge.from.node !== groupId && edge.to.node !== groupId),
+      ...restored,
+      ...moved
+    ];
+    const nextLevel = {
+      ...level,
+      nodes: level.nodes.flatMap((id) => (id === groupId ? inner.map((node) => node.id) : [id]))
+    };
+    const nextNodes = [...nodes.filter((node) => node.id !== groupId), ...placed];
+    const parentAtoms = nextNodes.filter((node) => node.preset !== 'boundary').length;
+    const nextProject = {
+      ...project,
+      levels: project.levels
+        .filter((item) => item.id !== childId)
+        .map((item) => (item.id === levelId ? { ...item, atoms: parentAtoms } : item))
+    };
+    const nextIndex = {
+      nodes: [
+        ...index.nodes.filter((item) => item.id !== groupId && !innerIds.has(item.id)),
+        ...placed.map((node) => ({ id: node.id, level: levelId, title: node.title, preset: node.preset }))
+      ]
+    };
+
+    const before = snapshot();
+    const after = {
+      level: nextLevel,
+      nodes: nextNodes,
+      edges: nextEdges,
+      project: nextProject,
+      index: nextIndex,
+      selectedId: placed[0]?.id ?? null,
+      selectedIds: placed.map((node) => node.id)
+    };
+
+    const writeExpand = (snap, direction) => {
+      if (direction === 'redo') {
+        for (const node of placed) saver.node(projectId, levelId, node);
+        saver.removeNode(projectId, levelId, groupId);
+        saver.removeLevel(projectId, childId);
+      } else {
+        for (const node of placed) saver.removeNode(projectId, levelId, node.id);
+        saver.node(projectId, levelId, group);
+        saver.createLevel(projectId, child.level);
+        for (const node of child.nodes) saver.node(projectId, childId, node);
+        saver.edges(projectId, childId, child.edges);
+      }
+      saver.edges(projectId, levelId, snap.edges);
+      saver.level(projectId, levelId, snap.level);
+      saver.project(projectId, snap.project);
+      saver.index(projectId, snap.index);
+    };
+
+    apply(after);
+    writeExpand(after, 'redo');
+
+    const entry = {
+      label: `разворот группы: ${group.title}`,
+      undo: () => {
+        apply(clone(before));
+        writeExpand(before, 'undo');
+      },
+      redo: () => {
+        apply(clone(after));
+        writeExpand(after, 'redo');
+      }
+    };
+    history.push(entry);
+    onCommit?.({ label: entry.label, issues: store.get().issues });
+    return saver.flush().then(() => ({ ok: true, nodes: placed.length, level: childId }));
+  }
+
+  return { collapse, expand };
+}

@@ -1,0 +1,36 @@
+{
+  "id": "l-ship-1-n4",
+  "title": "Сформировать этикетку",
+  "preset": "op",
+  "contract": {
+    "in": [
+      {
+        "id": "l-ship-1-n4-i1",
+        "name": "вход",
+        "type": "any"
+      }
+    ],
+    "out": [
+      {
+        "id": "l-ship-1-n4-o1",
+        "name": "итог",
+        "type": "num"
+      }
+    ]
+  },
+  "params": [],
+  "content": {},
+  "behavior": {
+    "effect": "pure",
+    "deterministic": true
+  },
+  "view": {
+    "icon": "ОП",
+    "color": "op"
+  },
+  "childLevel": null,
+  "position": {
+    "x": 1320,
+    "y": -90
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "id": "l-service-4-n1",
+  "title": "Пересчитать количество",
+  "preset": "op",
+  "contract": {
+    "in": [
+      {
+        "id": "l-service-4-n1-i1",
+        "name": "вход",
+        "type": "any"
+      },
+      {
+        "id": "l-service-4-n1-i2",
+        "name": "параметр",
+        "type": "any"
+      }
+    ],
+    "out": [
+      {
+        "id": "l-service-4-n1-o1",
+        "name": "итог",
+        "type": "record"
+      }
+    ]
+  },
+  "params": [],
+  "content": {},
+  "behavior": {
+    "effect": "pure",
+    "deterministic": true
+  },
+  "view": {
+    "icon": "ОП",
+    "color": "op"
+  },
+  "childLevel": null,
+  "position": {
+    "x": 360,
+    "y": -180
+  }
+}

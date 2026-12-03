@@ -1,0 +1,8 @@
+{
+  "id": "app.modules",
+  "name": "Функциональные модули",
+  "role": "Сцена, камера, раскладка, навигация, поиск, бюджет кадра, правка",
+  "depends": ["app.scene", "app.viewport", "app.layout", "app.navigation", "app.search", "app.budget", "app.edit"],
+  "exports": [],
+  "group": "Сцена"
+}

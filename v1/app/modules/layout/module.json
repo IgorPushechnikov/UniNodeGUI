@@ -1,0 +1,8 @@
+{
+  "id": "app.layout",
+  "name": "Раскладка",
+  "role": "Габариты набора узлов и камера вписывания",
+  "depends": ["app.scene"],
+  "exports": ["boundsOf", "fitCamera"],
+  "group": "Сцена"
+}

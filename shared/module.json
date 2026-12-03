@@ -1,0 +1,8 @@
+{
+  "id": "shared",
+  "name": "Общие модули",
+  "role": "Схемы формата, граф уровней, фасад группы, валидация и протокол",
+  "depends": ["shared.schema", "shared.graph", "shared.facade", "shared.validation", "shared.protocol"],
+  "exports": [],
+  "group": "Общие"
+}

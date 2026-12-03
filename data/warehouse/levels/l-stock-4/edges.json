@@ -1,0 +1,125 @@
+{
+  "edges": [
+    {
+      "id": "e-l-stock-4-1",
+      "from": {
+        "node": "l-stock-4-in",
+        "port": "l-stock-4-in-o1"
+      },
+      "to": {
+        "node": "l-stock-4-n1",
+        "port": "l-stock-4-n1-i1"
+      }
+    },
+    {
+      "id": "e-l-stock-4-2",
+      "from": {
+        "node": "l-stock-4-in",
+        "port": "l-stock-4-in-o2"
+      },
+      "to": {
+        "node": "l-stock-4-n4",
+        "port": "l-stock-4-n4-i1"
+      }
+    },
+    {
+      "id": "e-l-stock-4-3",
+      "from": {
+        "node": "l-stock-4-in",
+        "port": "l-stock-4-in-o1"
+      },
+      "to": {
+        "node": "l-stock-4-n7",
+        "port": "l-stock-4-n7-i1"
+      }
+    },
+    {
+      "id": "e-l-stock-4-4",
+      "from": {
+        "node": "l-stock-4-n1",
+        "port": "l-stock-4-n1-o1"
+      },
+      "to": {
+        "node": "l-stock-4-n2",
+        "port": "l-stock-4-n2-i1"
+      }
+    },
+    {
+      "id": "e-l-stock-4-5",
+      "from": {
+        "node": "l-stock-4-n4",
+        "port": "l-stock-4-n4-o1"
+      },
+      "to": {
+        "node": "l-stock-4-n5",
+        "port": "l-stock-4-n5-i1"
+      }
+    },
+    {
+      "id": "e-l-stock-4-6",
+      "from": {
+        "node": "l-stock-4-n7",
+        "port": "l-stock-4-n7-o1"
+      },
+      "to": {
+        "node": "l-stock-4-ai",
+        "port": "l-stock-4-ai-i1"
+      }
+    },
+    {
+      "id": "e-l-stock-4-7",
+      "from": {
+        "node": "l-stock-4-n2",
+        "port": "l-stock-4-n2-o1"
+      },
+      "to": {
+        "node": "l-stock-4-n3",
+        "port": "l-stock-4-n3-i1"
+      }
+    },
+    {
+      "id": "e-l-stock-4-8",
+      "from": {
+        "node": "l-stock-4-n5",
+        "port": "l-stock-4-n5-o1"
+      },
+      "to": {
+        "node": "l-stock-4-n6",
+        "port": "l-stock-4-n6-i1"
+      }
+    },
+    {
+      "id": "e-l-stock-4-9",
+      "from": {
+        "node": "l-stock-4-n3",
+        "port": "l-stock-4-n3-o1"
+      },
+      "to": {
+        "node": "l-stock-4-m1",
+        "port": "l-stock-4-m1-i1"
+      }
+    },
+    {
+      "id": "e-l-stock-4-10",
+      "from": {
+        "node": "l-stock-4-n6",
+        "port": "l-stock-4-n6-o1"
+      },
+      "to": {
+        "node": "l-stock-4-m1",
+        "port": "l-stock-4-m1-i2"
+      }
+    },
+    {
+      "id": "e-l-stock-4-11",
+      "from": {
+        "node": "l-stock-4-m1",
+        "port": "l-stock-4-m1-o1"
+      },
+      "to": {
+        "node": "l-stock-4-out",
+        "port": "l-stock-4-out-i1"
+      }
+    }
+  ]
+}

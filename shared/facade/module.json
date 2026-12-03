@@ -1,0 +1,8 @@
+{
+  "id": "shared.facade",
+  "name": "Фасад",
+  "role": "Порты группы из граничных узлов и расхождение контракта",
+  "depends": [],
+  "exports": ["SIDES", "findBoundary", "derivePorts", "diffContract", "statusOf"],
+  "group": "Общие"
+}

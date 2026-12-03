@@ -1,0 +1,8 @@
+{
+  "id": "app.v1",
+  "name": "Версия v1",
+  "role": "Рабочий прототип узлового интерфейса",
+  "depends": ["app.core", "app.shell", "app.modules", "shared"],
+  "exports": [],
+  "group": "Ядро"
+}

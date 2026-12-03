@@ -1,0 +1,8 @@
+{
+  "id": "app.shell",
+  "name": "Оболочка",
+  "role": "Панели: верх, вкладки уровней, каталог, инспектор, протокол, статус, меню, настройки, границы панелей",
+  "depends": ["app.lib", "app.boot", "shared.graph", "shared.protocol", "app.search", "app.budget"],
+  "exports": ["createTopbar", "createTabs", "createRail", "createInspector", "createProtocolView", "createStatusbar", "createOverlays", "loadPreferences", "createResizers"],
+  "group": "Оболочка"
+}

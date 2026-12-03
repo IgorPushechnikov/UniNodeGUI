@@ -1,0 +1,17 @@
+{
+  "id": "app.edit",
+  "name": "Правка",
+  "role": "Команды изменения узлов и связей, история отмены, перетаскивание, свёртка и разворот групп",
+  "depends": ["app.boot", "shared.validation", "shared.facade"],
+  "exports": [
+    "createCommands",
+    "createHistory",
+    "createNodeDrag",
+    "createEdgeEditor",
+    "createGrouping",
+    "createPresetDrop",
+    "blankNode",
+    "PRESETS"
+  ],
+  "group": "Правка"
+}

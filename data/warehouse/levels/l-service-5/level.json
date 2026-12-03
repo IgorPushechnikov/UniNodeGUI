@@ -1,0 +1,25 @@
+{
+  "id": "l-service-5",
+  "name": "Настройки склада",
+  "parent": "l-service",
+  "ownerNode": "l-service-g5",
+  "nodes": [
+    "l-service-5-in",
+    "l-service-5-out",
+    "l-service-5-n1",
+    "l-service-5-n2",
+    "l-service-5-n3",
+    "l-service-5-n4",
+    "l-service-5-n5",
+    "l-service-5-n6",
+    "l-service-5-ai",
+    "l-service-5-c1",
+    "l-service-5-z1",
+    "l-service-5-m1"
+  ],
+  "camera": {
+    "x": 0,
+    "y": 0,
+    "k": 0.9
+  }
+}

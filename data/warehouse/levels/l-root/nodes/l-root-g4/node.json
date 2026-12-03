@@ -1,0 +1,36 @@
+{
+  "id": "l-root-g4",
+  "title": "Отгрузка",
+  "preset": "group",
+  "contract": {
+    "in": [
+      {
+        "id": "l-ship-in-o1",
+        "name": "документ",
+        "type": "record"
+      }
+    ],
+    "out": [
+      {
+        "id": "l-ship-out-i1",
+        "name": "итог",
+        "type": "record"
+      }
+    ]
+  },
+  "params": [],
+  "content": {},
+  "behavior": {
+    "effect": "pure",
+    "deterministic": true
+  },
+  "view": {
+    "icon": "⊞",
+    "color": "group"
+  },
+  "childLevel": "l-ship",
+  "position": {
+    "x": 360,
+    "y": 0
+  }
+}

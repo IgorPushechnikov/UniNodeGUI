@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23232323'/%3E%3Ccircle cx='8' cy='8' r='3' fill='%236f9dc4'/%3E%3C/svg%3E">
+<title>UniNodeGUI — узловой интерфейс</title>
+<style>
+  :root {
+    --bg: #1c1c1c; --surf: #2b2b2b; --surf2: #313131; --line: #383838;
+    --line2: #4a4a4a; --txt: #d9d9d9; --dim: #a3a3a3; --faint: #757575;
+    --dom: #6f9dc4; --amber: #c39a3f;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; background: var(--bg); color: var(--txt);
+    font: 13px/1.5 "Inter", "Segoe UI", system-ui, sans-serif;
+    display: grid; place-items: center; padding: 40px 20px;
+  }
+  main { width: min(880px, 100%); }
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; }
+  .mark {
+    width: 30px; height: 30px; border-radius: 5px; flex: none;
+    background: var(--surf2); border: 1px solid var(--line2);
+    position: relative;
+  }
+  .mark::after {
+    content: ""; position: absolute; inset: 8px; border-radius: 2px; background: var(--dom);
+  }
+  h1 { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: .06em; }
+  .sub { color: var(--faint); font-size: 11px; letter-spacing: .06em; }
+  .lead { color: var(--dim); max-width: 62ch; margin: 0 0 22px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 8px; }
+  .card {
+    display: flex; flex-direction: column; border-radius: 4px; overflow: hidden;
+    background: var(--surf);
+    border: 1px solid var(--line); transition: .12s;
+  }
+  a.card { text-decoration: none; color: var(--txt); }
+  a.card:hover { border-color: var(--line2); }
+  a.card-link { display: block; padding: 12px 14px; text-decoration: none; color: var(--txt); flex: 1; }
+  a.card-link b { display: block; font-size: 13.5px; font-weight: 500; margin-bottom: 3px; }
+  a.card-link span { color: var(--faint); font-size: 11.5px; }
+  .card-actions {
+    display: flex; gap: 4px; padding: 0 10px 10px;
+  }
+  .card-actions button {
+    padding: 3px 7px; border-radius: 3px; cursor: pointer;
+    border: 1px solid var(--line); background: transparent;
+    color: var(--faint); font: 10.5px/1.3 inherit;
+  }
+  .card-actions button:hover { color: var(--txt); border-color: var(--line2); }
+  .card-actions button[data-act="remove"]:hover { color: #fff; border-color: #8c4044; background: #6a2b2e; }
+  a.card.soon { opacity: .4; pointer-events: none; color: var(--faint); }
+  h2 { font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); margin: 26px 0 8px; }
+  ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 5px; }
+  ul a { color: var(--dim); text-decoration: none; font-size: 12.5px; }
+  ul a:hover { color: var(--txt); }
+  .note { color: var(--faint); font-size: 11.5px; margin: 8px 0 0; }
+  .create {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    gap: 8px; align-items: end;
+    padding: 12px; border-radius: 4px; border: 1px solid var(--line);
+    background: var(--surf);
+  }
+  .create label { display: grid; gap: 4px; font-size: 10px; letter-spacing: .04em; color: var(--faint); text-transform: uppercase; }
+  .create input {
+    width: 100%; padding: 6px 8px; border-radius: 4px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--txt); font: 12px/1.4 inherit;
+  }
+  .create input:focus { outline: none; border-color: var(--line2); }
+  .create button {
+    padding: 7px 14px; border-radius: 4px; border: 1px solid var(--line2); cursor: pointer;
+    background: var(--surf2); color: var(--txt);
+    font: 500 12px/1.2 inherit;
+  }
+  .create button:hover { background: var(--surf3, #3a3a3a); }
+  .create button:disabled { opacity: .5; cursor: not-allowed; }
+  .create .note { grid-column: 1 / -1; }
+  .create .note.err { color: var(--amber); }
+  @media (max-width: 720px) { .create { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="mark"></div>
+    <div>
+      <h1>UniNodeGUI</h1>
+      <div class="sub">узловой интерфейс · фрактальная свёртка</div>
+    </div>
+  </header>
+
+  <p class="lead">
+    Один уровень на экран. Сколько бы узлов ни было в проекте, в кадре остаётся
+    20–60. Глубина уходит в навигацию, а не в рендер.
+  </p>
+
+  <h2>Версии</h2>
+  <div class="grid">
+    <a class="card card-link" href="v1/">
+      <b>v1.1</b>
+      <span>чтение, навигация во вкладках, правка графа, контракты, группы</span>
+    </a>
+    <a class="card card-link soon" href="#">
+      <b>v2</b>
+      <span>не начата</span>
+    </a>
+  </div>
+
+  <h2>Проекты</h2>
+  <div class="grid" id="projects">
+    <p class="note">загрузка списка…</p>
+  </div>
+
+  <h2 id="new">Новый проект</h2>
+  <form class="create" id="create" autocomplete="off">
+    <label>Название
+      <input id="p-name" name="name" maxlength="60" placeholder="Мой проект" required>
+    </label>
+    <label>Идентификатор
+      <input id="p-id" name="id" maxlength="40" pattern="[a-z0-9][a-z0-9\-]*" placeholder="my-project" required>
+    </label>
+    <button type="submit" id="p-create">Создать</button>
+    <p class="note" id="p-status">Проект создаётся пустым: один корневой уровень без узлов. Идентификатор — имя папки в data/.</p>
+  </form>
+
+  <h2>Документация</h2>
+  <ul>
+    <li><a href="Docs/01-Обзор.md">01. Обзор</a></li>
+    <li><a href="Docs/02-Архитектура.md">02. Архитектура</a></li>
+    <li><a href="Docs/03-Модель-данных.md">03. Модель данных</a></li>
+    <li><a href="Docs/04-Протокол.md">04. Протокол</a></li>
+    <li><a href="Docs/05-Дизайн-система.md">05. Дизайн-система</a></li>
+    <li><a href="Docs/06-Дорожная-карта.md">06. Дорожная карта</a></li>
+    <li><a href="Docs/ADR/README.md">Архитектурные решения</a></li>
+    <li><a href="Docs/Обсуждение/README.md">Протоколы обсуждений</a></li>
+  </ul>
+</main>
+
+<script>
+(function () {
+  var box = document.getElementById('projects');
+  var form = document.getElementById('create');
+  var nameInput = document.getElementById('p-name');
+  var idInput = document.getElementById('p-id');
+  var status = document.getElementById('p-status');
+  var button = document.getElementById('p-create');
+  var idTouched = false;
+
+  // Идентификатор — имя папки: только латиница, цифры и дефис.
+  var TRANSLIT = {
+    а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i',
+    й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't',
+    у: 'u', ф: 'f', х: 'h', ц: 'c', ч: 'ch', ш: 'sh', щ: 'sch', ъ: '', ы: 'y', ь: '',
+    э: 'e', ю: 'yu', я: 'ya'
+  };
+
+  function slug(text) {
+    return text
+      .toLowerCase()
+      .split('')
+      .map(function (ch) { return TRANSLIT[ch] !== undefined ? TRANSLIT[ch] : ch; })
+      .join('')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 40);
+  }
+
+  function card(project) {
+    var wrap = document.createElement('div');
+    wrap.className = 'card';
+
+    var link = document.createElement('a');
+    link.className = 'card-link';
+    link.href = 'v1/?project=' + encodeURIComponent(project.id);
+    var title = document.createElement('b');
+    title.textContent = project.name;
+    var sub = document.createElement('span');
+    sub.textContent = project.levels + ' уровней · ' + project.nodes + ' узлов · ' + project.atoms + ' атомов';
+    link.append(title, sub);
+
+    var actions = document.createElement('div');
+    actions.className = 'card-actions';
+    actions.append(actionButton('rename', 'Переименовать', function () { renameProject(project); }));
+    actions.append(actionButton('remove', 'Удалить', function () { removeProject(project); }));
+
+    wrap.append(link, actions);
+    return wrap;
+  }
+
+  function actionButton(act, label, handler) {
+    var el = document.createElement('button');
+    el.type = 'button';
+    el.dataset.act = act;
+    el.textContent = label;
+    el.addEventListener('click', handler);
+    return el;
+  }
+
+  function api(path, options) {
+    return fetch(path, options).then(function (response) {
+      return response.json().then(function (data) { return { ok: response.ok, data: data }; });
+    });
+  }
+
+  function renameProject(project) {
+    var name = window.prompt('Новое название проекта', project.name);
+    if (name === null) return;
+    name = name.trim();
+    if (!name || name === project.name) return;
+    api('api/projects/' + encodeURIComponent(project.id), {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: name })
+    }).then(function (result) {
+      if (!result.ok) throw new Error(result.data.error || 'не получилось');
+      load();
+    }).catch(function (error) {
+      status.className = 'note err';
+      status.textContent = 'Не переименован: ' + error.message;
+    });
+  }
+
+  function removeProject(project) {
+    var sure = window.confirm('Удалить проект «' + project.name + '» со всеми уровнями и узлами? Отменить это будет нельзя.');
+    if (!sure) return;
+    api('api/projects/' + encodeURIComponent(project.id), { method: 'DELETE' }).then(function (result) {
+      if (!result.ok) throw new Error(result.data.error || 'не получилось');
+      load();
+    }).catch(function (error) {
+      status.className = 'note err';
+      status.textContent = 'Не удалён: ' + error.message;
+    });
+  }
+
+  function showProjects(projects) {
+    box.replaceChildren();
+    if (projects.length === 0) {
+      var empty = document.createElement('p');
+      empty.className = 'note';
+      empty.textContent = 'Проектов пока нет. Создайте первый в форме ниже.';
+      box.append(empty);
+      return;
+    }
+    for (var i = 0; i < projects.length; i += 1) box.append(card(projects[i]));
+  }
+
+  function load() {
+    return fetch('api/projects')
+      .then(function (response) {
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        return response.json();
+      })
+      .then(function (data) { showProjects(data.projects || []); })
+      .catch(function (error) {
+        box.replaceChildren();
+        var note = document.createElement('p');
+        note.className = 'note';
+        note.textContent = 'Список не получен: ' + error.message + '. Откройте страницу через npm start.';
+        box.append(note);
+      });
+  }
+
+  nameInput.addEventListener('input', function () {
+    if (!idTouched) idInput.value = slug(nameInput.value);
+  });
+  idInput.addEventListener('input', function () { idTouched = true; });
+
+  form.addEventListener('submit', function (event) {
+    event.preventDefault();
+    button.disabled = true;
+    status.className = 'note';
+    status.textContent = 'создаю…';
+    fetch('api/projects', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ id: idInput.value.trim(), name: nameInput.value.trim() })
+    })
+      .then(function (response) {
+        return response.json().then(function (data) { return { ok: response.ok, data: data }; });
+      })
+      .then(function (result) {
+        if (!result.ok) throw new Error(result.data.error || 'не получилось');
+        window.location.href = 'v1/?project=' + encodeURIComponent(result.data.project.id);
+      })
+      .catch(function (error) {
+        status.className = 'note err';
+        status.textContent = 'Не создан: ' + error.message;
+        button.disabled = false;
+      });
+  });
+
+  load();
+  if (location.hash === '#new') nameInput.focus();
+})();
+</script>
+</body>
+</html>

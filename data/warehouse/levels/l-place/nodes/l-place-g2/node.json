@@ -1,0 +1,41 @@
+{
+  "id": "l-place-g2",
+  "title": "Проверка вместимости",
+  "preset": "group",
+  "contract": {
+    "in": [
+      {
+        "id": "l-place-2-in-o1",
+        "name": "документ",
+        "type": "record"
+      },
+      {
+        "id": "l-place-2-in-o2",
+        "name": "параметр",
+        "type": "text"
+      }
+    ],
+    "out": [
+      {
+        "id": "l-place-2-out-i1",
+        "name": "итог",
+        "type": "any"
+      }
+    ]
+  },
+  "params": [],
+  "content": {},
+  "behavior": {
+    "effect": "pure",
+    "deterministic": true
+  },
+  "view": {
+    "icon": "⊞",
+    "color": "group"
+  },
+  "childLevel": "l-place-2",
+  "position": {
+    "x": 680,
+    "y": -90
+  }
+}

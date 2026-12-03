@@ -1,0 +1,8 @@
+{
+  "id": "app.scene",
+  "name": "Сцена",
+  "role": "Узлы, порты и связи уровня в SVG",
+  "depends": ["app.lib"],
+  "exports": ["createScene"],
+  "group": "Сцена"
+}

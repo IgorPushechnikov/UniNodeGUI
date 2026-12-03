@@ -1,0 +1,27 @@
+{
+  "id": "l-service-3-z1",
+  "title": "ИИ-операторы пишут журнал, проверка обязательна.",
+  "preset": "note",
+  "contract": {
+    "in": [],
+    "out": []
+  },
+  "params": [],
+  "content": {
+    "runtime": "markdown",
+    "entry": "content/note.md"
+  },
+  "behavior": {
+    "effect": "pure",
+    "deterministic": true
+  },
+  "view": {
+    "icon": "✎",
+    "color": "note"
+  },
+  "childLevel": null,
+  "position": {
+    "x": 680,
+    "y": 180
+  }
+}

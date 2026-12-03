@@ -1,0 +1,41 @@
+{
+  "id": "l-pick-g6",
+  "title": "Упаковка",
+  "preset": "group",
+  "contract": {
+    "in": [
+      {
+        "id": "l-pick-6-in-o1",
+        "name": "документ",
+        "type": "record"
+      },
+      {
+        "id": "l-pick-6-in-o2",
+        "name": "параметр",
+        "type": "text"
+      }
+    ],
+    "out": [
+      {
+        "id": "l-pick-6-out-i1",
+        "name": "итог",
+        "type": "any"
+      }
+    ]
+  },
+  "params": [],
+  "content": {},
+  "behavior": {
+    "effect": "pure",
+    "deterministic": true
+  },
+  "view": {
+    "icon": "⊞",
+    "color": "group"
+  },
+  "childLevel": "l-pick-6",
+  "position": {
+    "x": 1000,
+    "y": 90
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "id": "l-place-3-z1",
+  "title": "Правило согласовано с начальником смены.",
+  "preset": "note",
+  "contract": {
+    "in": [],
+    "out": []
+  },
+  "params": [],
+  "content": {
+    "runtime": "markdown",
+    "entry": "content/note.md"
+  },
+  "behavior": {
+    "effect": "pure",
+    "deterministic": true
+  },
+  "view": {
+    "icon": "✎",
+    "color": "note"
+  },
+  "childLevel": null,
+  "position": {
+    "x": 1000,
+    "y": 180
+  }
+}

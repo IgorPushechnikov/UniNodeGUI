@@ -1,0 +1,41 @@
+{
+  "id": "l-accept-g4",
+  "title": "Распределение партий",
+  "preset": "group",
+  "contract": {
+    "in": [
+      {
+        "id": "l-accept-4-in-o1",
+        "name": "документ",
+        "type": "record"
+      },
+      {
+        "id": "l-accept-4-in-o2",
+        "name": "параметр",
+        "type": "text"
+      }
+    ],
+    "out": [
+      {
+        "id": "l-accept-4-out-i1",
+        "name": "итог",
+        "type": "any"
+      }
+    ]
+  },
+  "params": [],
+  "content": {},
+  "behavior": {
+    "effect": "pure",
+    "deterministic": true
+  },
+  "view": {
+    "icon": "⊞",
+    "color": "group"
+  },
+  "childLevel": "l-accept-4",
+  "position": {
+    "x": 360,
+    "y": 90
+  }
+}

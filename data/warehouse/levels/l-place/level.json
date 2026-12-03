@@ -1,0 +1,22 @@
+{
+  "id": "l-place",
+  "name": "Размещение",
+  "parent": "l-root",
+  "ownerNode": "l-root-g2",
+  "nodes": [
+    "l-place-in",
+    "l-place-out",
+    "l-place-g1",
+    "l-place-g2",
+    "l-place-g3",
+    "l-place-g4",
+    "l-place-g5",
+    "l-place-g6",
+    "l-place-m1"
+  ],
+  "camera": {
+    "x": 0,
+    "y": 0,
+    "k": 0.9
+  }
+}

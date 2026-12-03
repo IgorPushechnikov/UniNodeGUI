@@ -1,0 +1,39 @@
+{
+  "id": "l-stock-3-n6",
+  "title": "Заблокировать ячейку",
+  "preset": "lua",
+  "contract": {
+    "in": [
+      {
+        "id": "l-stock-3-n6-i1",
+        "name": "вход",
+        "type": "any"
+      }
+    ],
+    "out": [
+      {
+        "id": "l-stock-3-n6-o1",
+        "name": "итог",
+        "type": "num"
+      }
+    ]
+  },
+  "params": [],
+  "content": {
+    "runtime": "lua",
+    "entry": "content/code.lua"
+  },
+  "behavior": {
+    "effect": "pure",
+    "deterministic": true
+  },
+  "view": {
+    "icon": "λ",
+    "color": "lua"
+  },
+  "childLevel": null,
+  "position": {
+    "x": 680,
+    "y": 0
+  }
+}

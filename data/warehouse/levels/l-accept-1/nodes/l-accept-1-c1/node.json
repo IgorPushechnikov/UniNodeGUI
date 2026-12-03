@@ -1,0 +1,33 @@
+{
+  "id": "l-accept-1-c1",
+  "title": "Порог расхождения",
+  "preset": "const",
+  "contract": {
+    "in": [],
+    "out": [
+      {
+        "id": "l-accept-1-c1-o1",
+        "name": "значение",
+        "type": "num"
+      }
+    ]
+  },
+  "params": [],
+  "content": {
+    "runtime": "const",
+    "value": 2
+  },
+  "behavior": {
+    "effect": "pure",
+    "deterministic": true
+  },
+  "view": {
+    "icon": "◆",
+    "color": "const"
+  },
+  "childLevel": null,
+  "position": {
+    "x": 360,
+    "y": 180
+  }
+}

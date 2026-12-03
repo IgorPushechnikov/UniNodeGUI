@@ -1,0 +1,26 @@
+{
+  "id": "l-ship-1",
+  "name": "Сборка заказа",
+  "parent": "l-ship",
+  "ownerNode": "l-ship-g1",
+  "nodes": [
+    "l-ship-1-in",
+    "l-ship-1-out",
+    "l-ship-1-n1",
+    "l-ship-1-n2",
+    "l-ship-1-n3",
+    "l-ship-1-n4",
+    "l-ship-1-n5",
+    "l-ship-1-n6",
+    "l-ship-1-n7",
+    "l-ship-1-ai",
+    "l-ship-1-c1",
+    "l-ship-1-z1",
+    "l-ship-1-m1"
+  ],
+  "camera": {
+    "x": 0,
+    "y": 0,
+    "k": 0.9
+  }
+}

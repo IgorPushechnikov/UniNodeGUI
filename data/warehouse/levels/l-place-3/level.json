@@ -1,0 +1,25 @@
+{
+  "id": "l-place-3",
+  "name": "Маршрут кладовщика",
+  "parent": "l-place",
+  "ownerNode": "l-place-g3",
+  "nodes": [
+    "l-place-3-in",
+    "l-place-3-out",
+    "l-place-3-n1",
+    "l-place-3-n2",
+    "l-place-3-n3",
+    "l-place-3-n4",
+    "l-place-3-n5",
+    "l-place-3-n6",
+    "l-place-3-n7",
+    "l-place-3-ai",
+    "l-place-3-z1",
+    "l-place-3-m1"
+  ],
+  "camera": {
+    "x": 0,
+    "y": 0,
+    "k": 0.9
+  }
+}

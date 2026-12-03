@@ -1,0 +1,41 @@
+{
+  "id": "l-pick-g4",
+  "title": "Подбор партии",
+  "preset": "group",
+  "contract": {
+    "in": [
+      {
+        "id": "l-pick-4-in-o1",
+        "name": "документ",
+        "type": "record"
+      },
+      {
+        "id": "l-pick-4-in-o2",
+        "name": "параметр",
+        "type": "text"
+      }
+    ],
+    "out": [
+      {
+        "id": "l-pick-4-out-i1",
+        "name": "итог",
+        "type": "any"
+      }
+    ]
+  },
+  "params": [],
+  "content": {},
+  "behavior": {
+    "effect": "pure",
+    "deterministic": true
+  },
+  "view": {
+    "icon": "⊞",
+    "color": "group"
+  },
+  "childLevel": "l-pick-4",
+  "position": {
+    "x": 360,
+    "y": 90
+  }
+}

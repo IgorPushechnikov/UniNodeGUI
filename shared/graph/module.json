@@ -1,0 +1,8 @@
+{
+  "id": "shared.graph",
+  "name": "Граф",
+  "role": "Навигация по индексу уровней: путь, потомки, число атомов",
+  "depends": [],
+  "exports": ["findLevel", "childrenOf", "pathToLevel", "depthOf", "countAtoms", "countLevels"],
+  "group": "Общие"
+}

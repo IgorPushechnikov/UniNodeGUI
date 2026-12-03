@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://uninode.local/schema/level.schema.json",
+  "title": "Уровень",
+  "description": "Одна сцена: список узлов по порядку и камера по умолчанию.",
+  "type": "object",
+  "required": ["id", "name", "nodes"],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "type": "string", "minLength": 1 },
+    "name": { "type": "string", "minLength": 1 },
+    "parent": { "type": ["string", "null"] },
+    "ownerNode": { "type": ["string", "null"] },
+    "nodes": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "camera": { "$ref": "#/$defs/camera" }
+  },
+  "$defs": {
+    "camera": {
+      "type": "object",
+      "required": ["x", "y", "k"],
+      "additionalProperties": false,
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "k": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    }
+  }
+}

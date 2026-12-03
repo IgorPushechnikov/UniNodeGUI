@@ -1,0 +1,41 @@
+{
+  "id": "l-ship-g4",
+  "title": "Формирование накладной",
+  "preset": "group",
+  "contract": {
+    "in": [
+      {
+        "id": "l-ship-4-in-o1",
+        "name": "документ",
+        "type": "record"
+      },
+      {
+        "id": "l-ship-4-in-o2",
+        "name": "параметр",
+        "type": "text"
+      }
+    ],
+    "out": [
+      {
+        "id": "l-ship-4-out-i1",
+        "name": "итог",
+        "type": "any"
+      }
+    ]
+  },
+  "params": [],
+  "content": {},
+  "behavior": {
+    "effect": "pure",
+    "deterministic": true
+  },
+  "view": {
+    "icon": "⊞",
+    "color": "group"
+  },
+  "childLevel": "l-ship-4",
+  "position": {
+    "x": 360,
+    "y": 90
+  }
+}

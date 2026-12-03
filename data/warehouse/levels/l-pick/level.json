@@ -1,0 +1,22 @@
+{
+  "id": "l-pick",
+  "name": "Отбор",
+  "parent": "l-root",
+  "ownerNode": "l-root-g3",
+  "nodes": [
+    "l-pick-in",
+    "l-pick-out",
+    "l-pick-g1",
+    "l-pick-g2",
+    "l-pick-g3",
+    "l-pick-g4",
+    "l-pick-g5",
+    "l-pick-g6",
+    "l-pick-m1"
+  ],
+  "camera": {
+    "x": 0,
+    "y": 0,
+    "k": 0.9
+  }
+}

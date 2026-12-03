@@ -1,0 +1,25 @@
+{
+  "id": "l-place-6",
+  "name": "Печать ярлыков",
+  "parent": "l-place",
+  "ownerNode": "l-place-g6",
+  "nodes": [
+    "l-place-6-in",
+    "l-place-6-out",
+    "l-place-6-n1",
+    "l-place-6-n2",
+    "l-place-6-n3",
+    "l-place-6-n4",
+    "l-place-6-n5",
+    "l-place-6-n6",
+    "l-place-6-ai",
+    "l-place-6-c1",
+    "l-place-6-z1",
+    "l-place-6-m1"
+  ],
+  "camera": {
+    "x": 0,
+    "y": 0,
+    "k": 0.9
+  }
+}

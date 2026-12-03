@@ -1,0 +1,103 @@
+{
+  "edges": [
+    {
+      "id": "e-l-service-1",
+      "from": {
+        "node": "l-service-in",
+        "port": "l-service-in-o1"
+      },
+      "to": {
+        "node": "l-service-g1",
+        "port": "l-service-1-in-o1"
+      }
+    },
+    {
+      "id": "e-l-service-2",
+      "from": {
+        "node": "l-service-in",
+        "port": "l-service-in-o1"
+      },
+      "to": {
+        "node": "l-service-g4",
+        "port": "l-service-4-in-o1"
+      }
+    },
+    {
+      "id": "e-l-service-3",
+      "from": {
+        "node": "l-service-g1",
+        "port": "l-service-1-out-i1"
+      },
+      "to": {
+        "node": "l-service-g2",
+        "port": "l-service-2-in-o1"
+      }
+    },
+    {
+      "id": "e-l-service-4",
+      "from": {
+        "node": "l-service-g4",
+        "port": "l-service-4-out-i1"
+      },
+      "to": {
+        "node": "l-service-g5",
+        "port": "l-service-5-in-o1"
+      }
+    },
+    {
+      "id": "e-l-service-5",
+      "from": {
+        "node": "l-service-g2",
+        "port": "l-service-2-out-i1"
+      },
+      "to": {
+        "node": "l-service-g3",
+        "port": "l-service-3-in-o1"
+      }
+    },
+    {
+      "id": "e-l-service-6",
+      "from": {
+        "node": "l-service-g5",
+        "port": "l-service-5-out-i1"
+      },
+      "to": {
+        "node": "l-service-g6",
+        "port": "l-service-6-in-o1"
+      }
+    },
+    {
+      "id": "e-l-service-7",
+      "from": {
+        "node": "l-service-g3",
+        "port": "l-service-3-out-i1"
+      },
+      "to": {
+        "node": "l-service-m1",
+        "port": "l-service-m1-i1"
+      }
+    },
+    {
+      "id": "e-l-service-8",
+      "from": {
+        "node": "l-service-g6",
+        "port": "l-service-6-out-i1"
+      },
+      "to": {
+        "node": "l-service-m1",
+        "port": "l-service-m1-i2"
+      }
+    },
+    {
+      "id": "e-l-service-9",
+      "from": {
+        "node": "l-service-m1",
+        "port": "l-service-m1-o1"
+      },
+      "to": {
+        "node": "l-service-out",
+        "port": "l-service-out-i1"
+      }
+    }
+  ]
+}

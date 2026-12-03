@@ -1,0 +1,442 @@
+#scene {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: grab;
+}
+
+#scene.panning {
+  cursor: grabbing;
+}
+
+.gdot {
+  fill: var(--line);
+  opacity: 0.55;
+}
+
+.t-group {
+  --tc: var(--t-group);
+}
+
+.t-op {
+  --tc: var(--t-op);
+}
+
+.t-lua {
+  --tc: var(--t-lua);
+}
+
+.t-ai {
+  --tc: var(--t-ai);
+}
+
+.t-const {
+  --tc: var(--t-const);
+}
+
+.t-note {
+  --tc: var(--t-note);
+}
+
+.t-boundary {
+  --tc: var(--t-boundary);
+}
+
+.t-merge {
+  --tc: var(--t-merge);
+}
+
+.node .nbg {
+  fill: var(--surf);
+  stroke: var(--line2);
+  stroke-opacity: 0.9;
+  stroke-width: 1;
+}
+
+/* Цвет типа — тонкая шапка и иконка; вся карточка остаётся нейтральной. */
+.node .ntint {
+  fill: var(--ink);
+  opacity: 0.25;
+  pointer-events: none;
+}
+
+.node .nhead {
+  fill: var(--tc);
+  opacity: 0.09;
+  pointer-events: none;
+}
+
+.node:hover .nbg {
+  stroke: var(--dim);
+}
+
+.node.sel .nbg {
+  stroke: var(--dom);
+  stroke-opacity: 1;
+  stroke-width: 1.6;
+}
+
+.node.dim {
+  opacity: 0.25;
+}
+
+.node.boundary .nbg {
+  fill: var(--ink2);
+  stroke-dasharray: 4 3;
+  stroke-opacity: 0.9;
+}
+
+.node.boundary .ntitle {
+  font-size: 11px;
+}
+
+.stbar {
+  display: none;
+  pointer-events: none;
+}
+
+.st-ok .stbar {
+  display: block;
+  fill: var(--ok);
+}
+
+.st-stale .stbar {
+  display: block;
+  fill: var(--amber);
+}
+
+.st-broken .stbar {
+  display: block;
+  fill: var(--red);
+}
+
+.st-frozen .stbar {
+  display: block;
+  fill: var(--blue);
+}
+
+.nicon {
+  fill: var(--tc);
+  opacity: 0.9;
+  font-size: 11px;
+}
+
+.ntitle {
+  fill: var(--txt);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.nsub {
+  fill: var(--faint);
+  font-size: 9px;
+  font-family: var(--mono);
+}
+
+.nbadge {
+  fill: var(--dim);
+  font-size: 10px;
+  font-family: var(--mono);
+}
+
+.ntile {
+  fill: var(--txt);
+  font-size: 11px;
+}
+
+.plab {
+  fill: var(--dim);
+  font-size: 9.5px;
+  pointer-events: none;
+}
+
+.port {
+  fill: var(--ink);
+  stroke-width: 1.6;
+  cursor: crosshair;
+}
+
+.port:hover {
+  stroke-width: 2.6;
+}
+
+.p-any {
+  stroke: var(--dim);
+}
+
+.p-num {
+  stroke: var(--t-const);
+}
+
+.p-text {
+  stroke: var(--t-boundary);
+}
+
+.p-bool {
+  stroke: var(--t-op);
+}
+
+.p-record {
+  stroke: var(--t-group);
+}
+
+.p-list {
+  stroke: var(--t-lua);
+}
+
+.p-stream {
+  stroke: var(--t-note);
+}
+
+.nnote {
+  fill: var(--faint);
+  font-size: 10px;
+  font-style: italic;
+}
+
+.nconst {
+  fill: var(--txt);
+  font-size: 14px;
+  font-family: var(--mono);
+  font-weight: 600;
+}
+
+.ncode {
+  fill: var(--dim);
+  font-size: 9.5px;
+  font-family: var(--mono);
+}
+
+.edge {
+  fill: none;
+  stroke: var(--line2);
+  stroke-opacity: 0.85;
+}
+
+.edge.hot {
+  stroke: var(--dom);
+  stroke-opacity: 1;
+}
+
+/* Протяжка новой связи: пунктир, мышь проходит сквозь него. */
+.edge.temp {
+  stroke: var(--dom);
+  stroke-opacity: 0.9;
+  stroke-width: 1.6;
+  stroke-dasharray: 5 4;
+  pointer-events: none;
+}
+
+#scene.linking {
+  cursor: crosshair;
+}
+
+.node.dragging {
+  opacity: 0.85;
+}
+
+.node.dragging .nbg {
+  stroke: var(--dom);
+}
+
+.ehit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14;
+  cursor: pointer;
+  pointer-events: stroke;
+}
+
+.mmark {
+  fill: var(--dim);
+  opacity: 0.5;
+}
+
+.mmview {
+  fill: none;
+  stroke: var(--dom);
+  stroke-width: 1;
+}
+
+.stbadge {
+  font-size: 9px;
+  font-family: var(--mono);
+}
+
+.st-ok .stbadge {
+  fill: var(--ok);
+}
+
+.st-stale .stbadge {
+  fill: var(--amber);
+}
+
+.st-broken .stbadge {
+  fill: var(--red);
+}
+
+.st-frozen .stbadge {
+  fill: var(--blue);
+}
+
+/* ── поверх сцены ───────────────────────────────── */
+.emptylevel {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: grid;
+  gap: 5px;
+  justify-items: center;
+  max-width: 320px;
+  padding: 16px 20px;
+  border-radius: 6px;
+  border: 1px dashed var(--line2);
+  background: var(--ink2);
+  color: var(--dim);
+  text-align: center;
+  pointer-events: none;
+  z-index: 9;
+}
+
+.emptylevel[hidden] {
+  display: none;
+}
+
+.emptylevel b {
+  color: var(--txt);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.emptylevel span {
+  font-size: 11px;
+}
+
+.hud {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.hchip {
+  padding: 4px 7px;
+  border-radius: 3px;
+  background: var(--ink2);
+  border: none;
+  font: 500 10px/1 var(--mono);
+  color: var(--faint);
+}
+
+.hchip b {
+  color: var(--dim);
+}
+
+.zoomer {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  z-index: 10;
+}
+
+.zb {
+  width: 26px;
+  height: 26px;
+  border-radius: 3px;
+  background: var(--ink2);
+  border: none;
+  color: var(--dim);
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  transition: 0.1s;
+}
+
+.zb:hover {
+  color: var(--txt);
+  background: var(--surf2);
+}
+
+.minimap {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  width: 182px;
+  height: 118px;
+  border-radius: 4px;
+  background: var(--ink2);
+  border: 1px solid var(--line);
+  z-index: 10;
+  cursor: crosshair;
+  overflow: hidden;
+  opacity: 0.7;
+  transition: opacity 0.15s;
+}
+
+.minimap:hover {
+  opacity: 1;
+}
+
+.minimap svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.minimap.hidden {
+  display: none;
+}
+
+.hint {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  max-width: min(560px, 58%);
+  padding: 5px 8px;
+  border-radius: 3px;
+  background: var(--ink2);
+  border: 1px solid var(--line);
+  font-size: 10.5px;
+  color: var(--faint);
+  z-index: 10;
+  transition: opacity 0.5s;
+  pointer-events: none;
+}
+
+.hint kbd {
+  font: 500 9.5px/1 var(--mono);
+  background: var(--surf);
+  border: 1px solid var(--line2);
+  padding: 2px 4px;
+  border-radius: 2px;
+  color: var(--dim);
+}
+
+.hint.hidden {
+  display: none;
+}
+
+.hint.fade {
+  opacity: 0;
+}
+
+/* ── детализация по зуму ────────────────────────── */
+#scene[data-lod="compact"] .plab {
+  display: none;
+}
+
+#scene[data-lod="minimal"] .plab,
+#scene[data-lod="minimal"] .nsub,
+#scene[data-lod="minimal"] .nconst {
+  display: none;
+}

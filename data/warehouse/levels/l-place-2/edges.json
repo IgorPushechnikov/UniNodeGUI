@@ -1,0 +1,114 @@
+{
+  "edges": [
+    {
+      "id": "e-l-place-2-1",
+      "from": {
+        "node": "l-place-2-in",
+        "port": "l-place-2-in-o1"
+      },
+      "to": {
+        "node": "l-place-2-n1",
+        "port": "l-place-2-n1-i1"
+      }
+    },
+    {
+      "id": "e-l-place-2-2",
+      "from": {
+        "node": "l-place-2-in",
+        "port": "l-place-2-in-o2"
+      },
+      "to": {
+        "node": "l-place-2-n4",
+        "port": "l-place-2-n4-i1"
+      }
+    },
+    {
+      "id": "e-l-place-2-3",
+      "from": {
+        "node": "l-place-2-n1",
+        "port": "l-place-2-n1-o1"
+      },
+      "to": {
+        "node": "l-place-2-n2",
+        "port": "l-place-2-n2-i1"
+      }
+    },
+    {
+      "id": "e-l-place-2-4",
+      "from": {
+        "node": "l-place-2-n4",
+        "port": "l-place-2-n4-o1"
+      },
+      "to": {
+        "node": "l-place-2-n5",
+        "port": "l-place-2-n5-i1"
+      }
+    },
+    {
+      "id": "e-l-place-2-5",
+      "from": {
+        "node": "l-place-2-n2",
+        "port": "l-place-2-n2-o1"
+      },
+      "to": {
+        "node": "l-place-2-n3",
+        "port": "l-place-2-n3-i1"
+      }
+    },
+    {
+      "id": "e-l-place-2-6",
+      "from": {
+        "node": "l-place-2-n5",
+        "port": "l-place-2-n5-o1"
+      },
+      "to": {
+        "node": "l-place-2-ai",
+        "port": "l-place-2-ai-i1"
+      }
+    },
+    {
+      "id": "e-l-place-2-7",
+      "from": {
+        "node": "l-place-2-n3",
+        "port": "l-place-2-n3-o1"
+      },
+      "to": {
+        "node": "l-place-2-m1",
+        "port": "l-place-2-m1-i1"
+      }
+    },
+    {
+      "id": "e-l-place-2-8",
+      "from": {
+        "node": "l-place-2-ai",
+        "port": "l-place-2-ai-o1"
+      },
+      "to": {
+        "node": "l-place-2-m1",
+        "port": "l-place-2-m1-i2"
+      }
+    },
+    {
+      "id": "e-l-place-2-9",
+      "from": {
+        "node": "l-place-2-m1",
+        "port": "l-place-2-m1-o1"
+      },
+      "to": {
+        "node": "l-place-2-out",
+        "port": "l-place-2-out-i1"
+      }
+    },
+    {
+      "id": "e-l-place-2-10",
+      "from": {
+        "node": "l-place-2-c1",
+        "port": "l-place-2-c1-o1"
+      },
+      "to": {
+        "node": "l-place-2-n1",
+        "port": "l-place-2-n1-i2"
+      }
+    }
+  ]
+}

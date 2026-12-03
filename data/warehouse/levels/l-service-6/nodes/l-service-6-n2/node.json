@@ -1,0 +1,36 @@
+{
+  "id": "l-service-6-n2",
+  "title": "Сложить остатки",
+  "preset": "op",
+  "contract": {
+    "in": [
+      {
+        "id": "l-service-6-n2-i1",
+        "name": "вход",
+        "type": "any"
+      }
+    ],
+    "out": [
+      {
+        "id": "l-service-6-n2-o1",
+        "name": "итог",
+        "type": "num"
+      }
+    ]
+  },
+  "params": [],
+  "content": {},
+  "behavior": {
+    "effect": "pure",
+    "deterministic": true
+  },
+  "view": {
+    "icon": "ОП",
+    "color": "op"
+  },
+  "childLevel": null,
+  "position": {
+    "x": 680,
+    "y": -90
+  }
+}

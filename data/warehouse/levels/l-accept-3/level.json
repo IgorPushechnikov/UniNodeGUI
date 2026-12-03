@@ -1,0 +1,25 @@
+{
+  "id": "l-accept-3",
+  "name": "Контроль сроков",
+  "parent": "l-accept",
+  "ownerNode": "l-accept-g3",
+  "nodes": [
+    "l-accept-3-in",
+    "l-accept-3-out",
+    "l-accept-3-n1",
+    "l-accept-3-n2",
+    "l-accept-3-n3",
+    "l-accept-3-n4",
+    "l-accept-3-n5",
+    "l-accept-3-n6",
+    "l-accept-3-n7",
+    "l-accept-3-ai",
+    "l-accept-3-z1",
+    "l-accept-3-m1"
+  ],
+  "camera": {
+    "x": 0,
+    "y": 0,
+    "k": 0.9
+  }
+}

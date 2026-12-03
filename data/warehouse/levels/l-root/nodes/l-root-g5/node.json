@@ -1,0 +1,41 @@
+{
+  "id": "l-root-g5",
+  "title": "Инвентаризация",
+  "preset": "group",
+  "contract": {
+    "in": [
+      {
+        "id": "l-stock-in-o1",
+        "name": "документ",
+        "type": "record"
+      },
+      {
+        "id": "l-stock-in-o2",
+        "name": "устаревший вход",
+        "type": "text"
+      }
+    ],
+    "out": [
+      {
+        "id": "l-stock-out-i1",
+        "name": "итог",
+        "type": "record"
+      }
+    ]
+  },
+  "params": [],
+  "content": {},
+  "behavior": {
+    "effect": "pure",
+    "deterministic": true
+  },
+  "view": {
+    "icon": "⊞",
+    "color": "group"
+  },
+  "childLevel": "l-stock",
+  "position": {
+    "x": 680,
+    "y": 0
+  }
+}

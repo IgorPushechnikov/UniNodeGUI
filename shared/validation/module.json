@@ -1,0 +1,8 @@
+{
+  "id": "shared.validation",
+  "name": "Валидация",
+  "role": "Проверка структуры уровня и манифеста проекта",
+  "depends": ["shared.facade"],
+  "exports": ["validateLevel", "validateProject"],
+  "group": "Общие"
+}

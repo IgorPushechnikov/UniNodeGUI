@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://uninode.local/schema/node.schema.json",
+  "title": "Узел",
+  "description": "Универсальный контейнер: контракт, содержимое, поведение, представление.",
+  "type": "object",
+  "required": ["id", "title", "preset", "contract", "position"],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "type": "string", "minLength": 1 },
+    "title": { "type": "string", "minLength": 1 },
+    "preset": {
+      "type": "string",
+      "enum": ["group", "op", "lua", "ai", "const", "note", "merge", "boundary"]
+    },
+    "boundary": { "enum": ["in", "out"] },
+    "contract": { "$ref": "#/$defs/contract" },
+    "params": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/param" }
+    },
+    "content": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runtime": { "type": "string" },
+        "entry": { "type": "string" },
+        "note": { "type": "string" },
+        "value": {}
+      }
+    },
+    "behavior": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "effect": { "enum": ["pure", "read", "write", "ext"] },
+        "deterministic": { "type": "boolean" }
+      }
+    },
+    "view": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "icon": { "type": "string" },
+        "color": { "type": "string" }
+      }
+    },
+    "childLevel": { "type": ["string", "null"] },
+    "position": { "$ref": "#/$defs/position" }
+  },
+  "$defs": {
+    "port": {
+      "type": "object",
+      "required": ["id", "name", "type"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "type": {
+          "enum": ["any", "num", "text", "bool", "record", "list", "stream"]
+        }
+      }
+    },
+    "contract": {
+      "type": "object",
+      "required": ["in", "out"],
+      "additionalProperties": false,
+      "properties": {
+        "in": { "type": "array", "items": { "$ref": "#/$defs/port" } },
+        "out": { "type": "array", "items": { "$ref": "#/$defs/port" } }
+      }
+    },
+    "param": {
+      "type": "object",
+      "required": ["id", "name", "type", "target"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "type": {
+          "enum": ["any", "num", "text", "bool", "record", "list", "stream"]
+        },
+        "target": {
+          "type": "object",
+          "required": ["node", "field"],
+          "additionalProperties": false,
+          "properties": {
+            "node": { "type": "string" },
+            "field": { "type": "string" }
+          }
+        },
+        "value": {}
+      }
+    },
+    "position": {
+      "type": "object",
+      "required": ["x", "y"],
+      "additionalProperties": false,
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" }
+      }
+    }
+  }
+}

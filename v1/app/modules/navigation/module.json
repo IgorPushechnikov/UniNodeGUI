@@ -1,0 +1,8 @@
+{
+  "id": "app.navigation",
+  "name": "Навигация",
+  "role": "Хлебные крошки и путь по уровням проекта",
+  "depends": ["app.lib", "shared.graph"],
+  "exports": ["renderCrumbs"],
+  "group": "Сцена"
+}

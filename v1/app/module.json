@@ -1,0 +1,8 @@
+{
+  "id": "app.core",
+  "name": "Сборка и состояние",
+  "role": "Точка входа, хранилище состояния, настройки вида",
+  "depends": ["app.boot", "app.lib", "app.shell", "app.modules", "shared.protocol"],
+  "exports": ["createStore"],
+  "group": "Ядро"
+}

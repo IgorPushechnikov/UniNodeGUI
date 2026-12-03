@@ -1,0 +1,23 @@
+{
+  "id": "l-service-2",
+  "name": "Расписание смен",
+  "parent": "l-service",
+  "ownerNode": "l-service-g2",
+  "nodes": [
+    "l-service-2-in",
+    "l-service-2-out",
+    "l-service-2-n1",
+    "l-service-2-n2",
+    "l-service-2-n3",
+    "l-service-2-n4",
+    "l-service-2-n5",
+    "l-service-2-ai",
+    "l-service-2-z1",
+    "l-service-2-m1"
+  ],
+  "camera": {
+    "x": 0,
+    "y": 0,
+    "k": 0.9
+  }
+}

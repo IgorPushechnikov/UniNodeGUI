@@ -1,0 +1,71 @@
+/**
+ * Перетаскивание узла по сцене.
+ *
+ * Пока тянем — двигаем только представление (одна строка transform),
+ * запись в файл уходит один раз, на отпускании. Иначе каждое движение
+ * мыши порождало бы правку и запись.
+ */
+export function createNodeDrag({ surface, store, viewport, commands }) {
+  let drag = null;
+
+  function worldPoint(event) {
+    const rect = surface.getBoundingClientRect();
+    const camera = viewport.getCamera();
+    return {
+      x: (event.clientX - rect.left - camera.x) / camera.k,
+      y: (event.clientY - rect.top - camera.y) / camera.k
+    };
+  }
+
+  surface.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return;
+    if (event.target.closest?.('.port')) return;
+    const group = event.target.closest?.('.node');
+    if (!group) return;
+
+    const node = store.get().nodes.find((item) => item.id === group.dataset.id);
+    if (!node) return;
+
+    drag = {
+      id: node.id,
+      group,
+      pointerId: event.pointerId,
+      start: worldPoint(event),
+      origin: { ...node.position },
+      moved: 0
+    };
+    surface.setPointerCapture(event.pointerId);
+  });
+
+  surface.addEventListener('pointermove', (event) => {
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const point = worldPoint(event);
+    const dx = point.x - drag.start.x;
+    const dy = point.y - drag.start.y;
+    drag.moved = Math.max(drag.moved, Math.hypot(dx, dy));
+    if (drag.moved < 3) return;
+    drag.group.classList.add('dragging');
+    drag.group.setAttribute('transform', `translate(${drag.origin.x + dx} ${drag.origin.y + dy})`);
+  });
+
+  function finish(event) {
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const current = drag;
+    drag = null;
+    current.group.classList.remove('dragging');
+    if (surface.hasPointerCapture(event.pointerId)) surface.releasePointerCapture(event.pointerId);
+    if (current.moved < 3) return;
+
+    const point = worldPoint(event);
+    const position = {
+      x: Math.round(current.origin.x + point.x - current.start.x),
+      y: Math.round(current.origin.y + point.y - current.start.y)
+    };
+    commands.updateNode(current.id, { position }, 'перемещение узла');
+  }
+
+  surface.addEventListener('pointerup', finish);
+  surface.addEventListener('pointercancel', finish);
+
+  return { dragging: () => Boolean(drag) };
+}

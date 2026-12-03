@@ -1,0 +1,103 @@
+{
+  "edges": [
+    {
+      "id": "e-l-ship-1",
+      "from": {
+        "node": "l-ship-in",
+        "port": "l-ship-in-o1"
+      },
+      "to": {
+        "node": "l-ship-g1",
+        "port": "l-ship-1-in-o1"
+      }
+    },
+    {
+      "id": "e-l-ship-2",
+      "from": {
+        "node": "l-ship-in",
+        "port": "l-ship-in-o1"
+      },
+      "to": {
+        "node": "l-ship-g4",
+        "port": "l-ship-4-in-o1"
+      }
+    },
+    {
+      "id": "e-l-ship-3",
+      "from": {
+        "node": "l-ship-g1",
+        "port": "l-ship-1-out-i1"
+      },
+      "to": {
+        "node": "l-ship-g2",
+        "port": "l-ship-2-in-o1"
+      }
+    },
+    {
+      "id": "e-l-ship-4",
+      "from": {
+        "node": "l-ship-g4",
+        "port": "l-ship-4-out-i1"
+      },
+      "to": {
+        "node": "l-ship-g5",
+        "port": "l-ship-5-in-o1"
+      }
+    },
+    {
+      "id": "e-l-ship-5",
+      "from": {
+        "node": "l-ship-g2",
+        "port": "l-ship-2-out-i1"
+      },
+      "to": {
+        "node": "l-ship-g3",
+        "port": "l-ship-3-in-o1"
+      }
+    },
+    {
+      "id": "e-l-ship-6",
+      "from": {
+        "node": "l-ship-g5",
+        "port": "l-ship-5-out-i1"
+      },
+      "to": {
+        "node": "l-ship-g6",
+        "port": "l-ship-6-in-o1"
+      }
+    },
+    {
+      "id": "e-l-ship-7",
+      "from": {
+        "node": "l-ship-g3",
+        "port": "l-ship-3-out-i1"
+      },
+      "to": {
+        "node": "l-ship-m1",
+        "port": "l-ship-m1-i1"
+      }
+    },
+    {
+      "id": "e-l-ship-8",
+      "from": {
+        "node": "l-ship-g6",
+        "port": "l-ship-6-out-i1"
+      },
+      "to": {
+        "node": "l-ship-m1",
+        "port": "l-ship-m1-i2"
+      }
+    },
+    {
+      "id": "e-l-ship-9",
+      "from": {
+        "node": "l-ship-m1",
+        "port": "l-ship-m1-o1"
+      },
+      "to": {
+        "node": "l-ship-out",
+        "port": "l-ship-out-i1"
+      }
+    }
+  ]
+}

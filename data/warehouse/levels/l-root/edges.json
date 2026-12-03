@@ -1,0 +1,59 @@
+{
+  "edges": [
+    {
+      "id": "e-l-root-1",
+      "from": {
+        "node": "l-root-g1",
+        "port": "l-accept-out-i1"
+      },
+      "to": {
+        "node": "l-root-g2",
+        "port": "l-place-in-o1"
+      }
+    },
+    {
+      "id": "e-l-root-2",
+      "from": {
+        "node": "l-root-g4",
+        "port": "l-ship-out-i1"
+      },
+      "to": {
+        "node": "l-root-g5",
+        "port": "l-stock-in-o1"
+      }
+    },
+    {
+      "id": "e-l-root-3",
+      "from": {
+        "node": "l-root-g7",
+        "port": "l-integ-out-i1"
+      },
+      "to": {
+        "node": "l-root-g8",
+        "port": "l-service-in-o1"
+      }
+    },
+    {
+      "id": "e-l-root-4",
+      "from": {
+        "node": "l-root-g2",
+        "port": "l-place-out-i1"
+      },
+      "to": {
+        "node": "l-root-g3",
+        "port": "l-pick-in-o1"
+      }
+    },
+    {
+      "id": "e-l-root-5",
+      "from": {
+        "node": "l-root-g5",
+        "port": "l-stock-out-i1"
+      },
+      "to": {
+        "node": "l-root-g6",
+        "port": "l-report-in-o1"
+      }
+    }
+  ]
+}

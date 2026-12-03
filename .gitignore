@@ -1,0 +1,7 @@
+# профиль браузера для tools/open.mjs — не коммитится
+.cache/
+
+# служебные файлы ОС
+Thumbs.db
+desktop.ini
+.DS_Store

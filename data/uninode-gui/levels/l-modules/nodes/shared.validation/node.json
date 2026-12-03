@@ -1,0 +1,38 @@
+{
+  "id": "shared.validation",
+  "title": "Валидация",
+  "preset": "op",
+  "contract": {
+    "in": [
+      {
+        "id": "shared.validation-i1",
+        "name": "shared.facade",
+        "type": "any"
+      }
+    ],
+    "out": [
+      {
+        "id": "shared.validation-o1",
+        "name": "экспорт",
+        "type": "any"
+      }
+    ]
+  },
+  "params": [],
+  "content": {
+    "note": "Проверка структуры уровня и манифеста проекта"
+  },
+  "behavior": {
+    "effect": "pure",
+    "deterministic": true
+  },
+  "view": {
+    "icon": "◆",
+    "color": "lua"
+  },
+  "childLevel": null,
+  "position": {
+    "x": 700,
+    "y": 295
+  }
+}

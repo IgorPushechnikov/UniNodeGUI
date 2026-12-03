@@ -1,0 +1,23 @@
+{
+  "id": "l-integ-1",
+  "name": "Обмен с 1С",
+  "parent": "l-integ",
+  "ownerNode": "l-integ-g1",
+  "nodes": [
+    "l-integ-1-in",
+    "l-integ-1-out",
+    "l-integ-1-n1",
+    "l-integ-1-n2",
+    "l-integ-1-n3",
+    "l-integ-1-n4",
+    "l-integ-1-n5",
+    "l-integ-1-ai",
+    "l-integ-1-c1",
+    "l-integ-1-m1"
+  ],
+  "camera": {
+    "x": 0,
+    "y": 0,
+    "k": 0.9
+  }
+}

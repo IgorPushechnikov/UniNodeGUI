@@ -1,0 +1,125 @@
+{
+  "edges": [
+    {
+      "id": "e-l-integ-3-1",
+      "from": {
+        "node": "l-integ-3-in",
+        "port": "l-integ-3-in-o1"
+      },
+      "to": {
+        "node": "l-integ-3-n1",
+        "port": "l-integ-3-n1-i1"
+      }
+    },
+    {
+      "id": "e-l-integ-3-2",
+      "from": {
+        "node": "l-integ-3-in",
+        "port": "l-integ-3-in-o2"
+      },
+      "to": {
+        "node": "l-integ-3-n4",
+        "port": "l-integ-3-n4-i1"
+      }
+    },
+    {
+      "id": "e-l-integ-3-3",
+      "from": {
+        "node": "l-integ-3-in",
+        "port": "l-integ-3-in-o1"
+      },
+      "to": {
+        "node": "l-integ-3-n7",
+        "port": "l-integ-3-n7-i1"
+      }
+    },
+    {
+      "id": "e-l-integ-3-4",
+      "from": {
+        "node": "l-integ-3-n1",
+        "port": "l-integ-3-n1-o1"
+      },
+      "to": {
+        "node": "l-integ-3-n2",
+        "port": "l-integ-3-n2-i1"
+      }
+    },
+    {
+      "id": "e-l-integ-3-5",
+      "from": {
+        "node": "l-integ-3-n4",
+        "port": "l-integ-3-n4-o1"
+      },
+      "to": {
+        "node": "l-integ-3-n5",
+        "port": "l-integ-3-n5-i1"
+      }
+    },
+    {
+      "id": "e-l-integ-3-6",
+      "from": {
+        "node": "l-integ-3-n7",
+        "port": "l-integ-3-n7-o1"
+      },
+      "to": {
+        "node": "l-integ-3-ai",
+        "port": "l-integ-3-ai-i1"
+      }
+    },
+    {
+      "id": "e-l-integ-3-7",
+      "from": {
+        "node": "l-integ-3-n2",
+        "port": "l-integ-3-n2-o1"
+      },
+      "to": {
+        "node": "l-integ-3-n3",
+        "port": "l-integ-3-n3-i1"
+      }
+    },
+    {
+      "id": "e-l-integ-3-8",
+      "from": {
+        "node": "l-integ-3-n5",
+        "port": "l-integ-3-n5-o1"
+      },
+      "to": {
+        "node": "l-integ-3-n6",
+        "port": "l-integ-3-n6-i1"
+      }
+    },
+    {
+      "id": "e-l-integ-3-9",
+      "from": {
+        "node": "l-integ-3-n3",
+        "port": "l-integ-3-n3-o1"
+      },
+      "to": {
+        "node": "l-integ-3-m1",
+        "port": "l-integ-3-m1-i1"
+      }
+    },
+    {
+      "id": "e-l-integ-3-10",
+      "from": {
+        "node": "l-integ-3-n6",
+        "port": "l-integ-3-n6-o1"
+      },
+      "to": {
+        "node": "l-integ-3-m1",
+        "port": "l-integ-3-m1-i2"
+      }
+    },
+    {
+      "id": "e-l-integ-3-11",
+      "from": {
+        "node": "l-integ-3-m1",
+        "port": "l-integ-3-m1-o1"
+      },
+      "to": {
+        "node": "l-integ-3-out",
+        "port": "l-integ-3-out-i1"
+      }
+    }
+  ]
+}

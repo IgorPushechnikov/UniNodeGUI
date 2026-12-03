@@ -1,0 +1,24 @@
+{
+  "id": "l-report-3",
+  "name": "Остатки на дату",
+  "parent": "l-report",
+  "ownerNode": "l-report-g3",
+  "nodes": [
+    "l-report-3-in",
+    "l-report-3-out",
+    "l-report-3-n1",
+    "l-report-3-n2",
+    "l-report-3-n3",
+    "l-report-3-n4",
+    "l-report-3-n5",
+    "l-report-3-n6",
+    "l-report-3-ai",
+    "l-report-3-z1",
+    "l-report-3-m1"
+  ],
+  "camera": {
+    "x": 0,
+    "y": 0,
+    "k": 0.9
+  }
+}

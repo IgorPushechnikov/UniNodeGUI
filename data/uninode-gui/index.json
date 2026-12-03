@@ -1,0 +1,142 @@
+{
+  "nodes": [
+    {
+      "id": "uninode.gui",
+      "level": "l-modules",
+      "title": "ПОТОК",
+      "preset": "op"
+    },
+    {
+      "id": "shared",
+      "level": "l-modules",
+      "title": "Общие модули",
+      "preset": "op"
+    },
+    {
+      "id": "shared.facade",
+      "level": "l-modules",
+      "title": "Фасад",
+      "preset": "op"
+    },
+    {
+      "id": "shared.graph",
+      "level": "l-modules",
+      "title": "Граф",
+      "preset": "op"
+    },
+    {
+      "id": "shared.protocol",
+      "level": "l-modules",
+      "title": "Протокол",
+      "preset": "op"
+    },
+    {
+      "id": "shared.schema",
+      "level": "l-modules",
+      "title": "Схемы формата",
+      "preset": "op"
+    },
+    {
+      "id": "shared.validation",
+      "level": "l-modules",
+      "title": "Валидация",
+      "preset": "op"
+    },
+    {
+      "id": "tools",
+      "level": "l-modules",
+      "title": "Инструменты",
+      "preset": "op"
+    },
+    {
+      "id": "tools.demo",
+      "level": "l-modules",
+      "title": "Генератор демо",
+      "preset": "op"
+    },
+    {
+      "id": "app.v1",
+      "level": "l-modules",
+      "title": "Версия v1",
+      "preset": "op"
+    },
+    {
+      "id": "app.core",
+      "level": "l-modules",
+      "title": "Сборка и состояние",
+      "preset": "op"
+    },
+    {
+      "id": "app.boot",
+      "level": "l-modules",
+      "title": "Загрузка и маршрут",
+      "preset": "op"
+    },
+    {
+      "id": "app.lib",
+      "level": "l-modules",
+      "title": "Помощники DOM",
+      "preset": "op"
+    },
+    {
+      "id": "app.modules",
+      "level": "l-modules",
+      "title": "Функциональные модули",
+      "preset": "op"
+    },
+    {
+      "id": "app.budget",
+      "level": "l-modules",
+      "title": "Бюджет кадра",
+      "preset": "op"
+    },
+    {
+      "id": "app.edit",
+      "level": "l-modules",
+      "title": "Правка",
+      "preset": "op"
+    },
+    {
+      "id": "app.layout",
+      "level": "l-modules",
+      "title": "Раскладка",
+      "preset": "op"
+    },
+    {
+      "id": "app.navigation",
+      "level": "l-modules",
+      "title": "Навигация",
+      "preset": "op"
+    },
+    {
+      "id": "app.scene",
+      "level": "l-modules",
+      "title": "Сцена",
+      "preset": "op"
+    },
+    {
+      "id": "app.search",
+      "level": "l-modules",
+      "title": "Поиск",
+      "preset": "op"
+    },
+    {
+      "id": "app.viewport",
+      "level": "l-modules",
+      "title": "Камера и мини-карта",
+      "preset": "op"
+    },
+    {
+      "id": "app.shell",
+      "level": "l-modules",
+      "title": "Оболочка",
+      "preset": "op"
+    },
+    {
+      "id": "app.styles",
+      "level": "l-modules",
+      "title": "Стили",
+      "preset": "op"
+    }
+  ]
+}

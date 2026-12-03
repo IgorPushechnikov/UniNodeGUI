@@ -1,0 +1,8 @@
+{
+  "id": "app.budget",
+  "name": "Бюджет кадра",
+  "role": "Детализация по зуму и счётчики кадра",
+  "depends": [],
+  "exports": ["lodFor", "budgetReport", "LOD_LABEL"],
+  "group": "Сцена"
+}

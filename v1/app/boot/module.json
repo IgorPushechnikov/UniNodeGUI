@@ -1,0 +1,8 @@
+{
+  "id": "app.boot",
+  "name": "Загрузка и маршрут",
+  "role": "Адреса данных, кеш загрузки, маршрут в адресной строке",
+  "depends": [],
+  "exports": ["paths", "loadProject", "loadLevel", "loadText", "readRoute", "writeRoute", "routeUrl"],
+  "group": "Ядро"
+}

@@ -1,0 +1,8 @@
+{
+  "id": "app.viewport",
+  "name": "Камера и мини-карта",
+  "role": "Перетаскивание, зум колесом, вписывание уровня, обзор",
+  "depends": ["app.lib", "app.layout"],
+  "exports": ["createViewport", "createMinimap"],
+  "group": "Сцена"
+}
