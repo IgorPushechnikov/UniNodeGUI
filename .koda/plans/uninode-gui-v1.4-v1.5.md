@@ -113,29 +113,29 @@
     - Самопроверка: генерация воспроизводима, файл в git.
     - Файлы: `tools/gen-types.mjs`, `shared/types/domain.ts`.
 
-17. [ ] **Перенос кода в `.ts`, снизу вверх**
+17. [x] **Перенос кода в `.ts`, снизу вверх**
     - Порядок: `shared/` → `v1/app/lib` → `boot` → `modules` → `shell` → `main.js`.
     - После каждого модуля: `tsgo --noEmit` зелёный, `smoke`/`smoke-edit` зелёные; файл переименовывается, импорты правятся.
     - Строгий режим с первого дня; `any` — только на границе DOM/SVG с комментарием.
 
-18. [ ] **`check-imports` под новую структуру**
+18. [x] **`check-imports` под новую структуру**
     - Проверяет импорты исходников (разрешение через `tsconfig`) и соответствие точек входа бандлу.
     - Файлы: `tools/check-imports.mjs`.
 
 ### Этап 7. settings.json
 
-19. [ ] **`GET/PUT /api/settings` + схема**
+19. [x] **`GET/PUT /api/settings` + схема**
     - `shared/schema/settings.schema.json`; запись атомарная, файл `settings.json` в корне, в `.gitignore`.
     - Содержимое: настройки вида (`preferences.js`), закладки, открытые вкладки (с привязкой к проекту).
     - Файлы: `tools/serve.mjs`, `shared/schema/settings.schema.json`, `.gitignore`.
 
-20. [ ] **Клиент переходит с localStorage/sessionStorage**
+20. [x] **Клиент переходит с localStorage/sessionStorage**
     - `preferences.js`, `main.js` (вкладки, закладки) читают и пишут через `/api/settings`; однократный импорт значений из старых ключей при первом запуске, затем ключи игнорируются.
     - Файлы: `v1/app/shell/preferences.js`, `v1/app/main.js`, `v1/app/settings-page.js`.
 
 ### Этап 8. Закрытие
 
-21. [ ] **Финальные проверки и документация**
+21. [x] **Финальные проверки и документация**
     - Полный прогон: `check-imports`, `check-schema`, `check-data`, `check-labels`, `check-save`, `smoke`, `smoke-edit` — на собранном бандле.
     - README: запуск, структура, правила разработки; KODA.md актуализируется; протокол обсуждения.
     - Файлы: `README.md`, `KODA.md`, `Docs/02-Архитектура.md`, протокол.
