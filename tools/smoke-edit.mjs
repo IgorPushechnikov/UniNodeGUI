@@ -1,13 +1,14 @@
 import { spawn } from 'node:child_process';
-import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { openDatabase, getNodeDoc, getEdgesDoc, getLevelDoc, getProjectDoc, getIndexDoc } from './sqlite-docs.mjs';
 
 /**
- * Дымовой тест правки: браузер пишет в копию проекта, файлы проверяются с диска.
- * Демо-данные не трогаются — работаем на data/tmp-edit и удаляем её в конце.
+ * Дымовой тест правки: браузер пишет в копию проекта, состояние проверяется по БД.
+ * Демо-данные не трогаются — работаем на data/tmp-edit.db и удаляем её в конце.
  */
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const BASE = process.argv[2] ?? 'http://localhost:8080';
@@ -16,17 +17,15 @@ const CHROME = process.env.CHROME_PATH ?? 'C:/Program Files/Google/Chrome/Applic
 const PROJECT = 'tmp-edit';
 const LEVEL = 'l-accept';
 
-const source = join(ROOT, 'data', 'warehouse');
-const target = join(ROOT, 'data', PROJECT);
-if (!existsSync(source)) throw new Error('нет data/warehouse — сначала node tools/gen-demo.mjs');
-await rm(target, { recursive: true, force: true });
-await cp(source, target, { recursive: true });
-
-// Копия проекта должна зваться так же, как папка: сервер сверяет id с адресом.
-const manifestFile = join(target, 'project.json');
-const manifest = JSON.parse(await readFile(manifestFile, 'utf8'));
-manifest.id = PROJECT;
-await writeFile(manifestFile, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+// Копия проекта: клон файла БД, id в метаданных должен зваться как проект.
+// Сервер держит файл открытым — прошлая копия снимается через его API.
+const source = join(ROOT, 'data', 'warehouse.db');
+const target = join(ROOT, 'data', `${PROJECT}.db`);
+if (!existsSync(source)) throw new Error('нет data/warehouse.db — сначала node tools/migrate-sqlite.mjs');
+await fetch(`${BASE}/api/projects/${PROJECT}`, { method: 'DELETE' }).catch(() => {});
+await cp(source, target);
+const db = openDatabase(target);
+db.prepare("UPDATE metadata SET value = ? WHERE key = 'project_id'").run(PROJECT);
 
 const profile = await mkdtemp(join(tmpdir(), 'uninode-edit-'));
 const chrome = spawn(
@@ -131,10 +130,14 @@ async function waitSaved(timeout = 8000) {
   }
 }
 
-const nodePath = (level, id) => join(target, 'levels', level, 'nodes', id, 'node.json');
-const edgesPath = (level) => join(target, 'levels', level, 'edges.json');
-const levelPath = (level) => join(target, 'levels', level, 'level.json');
-const readJson = async (path) => JSON.parse(await readFile(path, 'utf8'));
+// Состояние копии читается из БД: те же формы, что раньше лежали в node.json.
+const nodeDoc = (id) => getNodeDoc(db, id);
+const edgesDoc = (level) => getEdgesDoc(db, level);
+const levelDoc = (level) => getLevelDoc(db, level);
+const projectDoc = () => getProjectDoc(db);
+const indexDoc = () => getIndexDoc(db);
+const hasNode = (id) => getNodeDoc(db, id) !== null;
+const hasLevel = (id) => getLevelDoc(db, id) !== null;
 
 async function box(selector) {
   const result = await evaluate(`(() => {
@@ -182,7 +185,7 @@ try {
   check('проект открылся', true, PROJECT);
 
   // 1. Имя узла через поле инспектора.
-  const before = await readJson(nodePath(LEVEL, NODE));
+  const before = await nodeDoc(NODE);
   await evaluate(`document.querySelector('[data-id="${NODE}"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))`);
   await waitFor(`document.getElementById('inspector-title').textContent.length > 0`, 'инспектор узла');
   const renamed = `${before.title} (правка)`;
@@ -192,21 +195,21 @@ try {
     input.dispatchEvent(new Event('change', { bubbles: true }));
   })()`);
   await waitSaved();
-  const afterRename = await readJson(nodePath(LEVEL, NODE));
-  check('правка имени ушла в файл', afterRename.title === renamed, afterRename.title);
+  const afterRename = await nodeDoc(NODE);
+  check('правка имени записана', afterRename.title === renamed, afterRename.title);
 
   // 2. Отмена возвращает файл.
   await evaluate(`document.body.focus()`);
   await key('z', 2);
   await waitSaved();
-  const afterUndo = await readJson(nodePath(LEVEL, NODE));
+  const afterUndo = await nodeDoc(NODE);
   check('Ctrl+Z вернул имя', afterUndo.title === before.title, afterUndo.title);
 
   // 3. Перетаскивание узла меняет позицию.
   const startBox = await box(`[data-id="${NODE}"] .ntitle`);
   await drag(startBox, { x: startBox.x + 90, y: startBox.y + 50 });
   await waitSaved();
-  const afterDrag = await readJson(nodePath(LEVEL, NODE));
+  const afterDrag = await nodeDoc(NODE);
   const moved = Math.hypot(afterDrag.position.x - before.position.x, afterDrag.position.y - before.position.y);
   check('перетаскивание записано', moved > 20, `сдвиг ${Math.round(moved)}`);
 
@@ -232,12 +235,12 @@ try {
   if (!pair) throw new Error('в уровне нет свободного входного порта для проверки связи');
   check('нашлась свободная пара портов', true, `${pair.from.node} → ${pair.to.node}`);
 
-  const edgesBefore = (await readJson(edgesPath(LEVEL))).edges.length;
+  const edgesBefore = (await edgesDoc(LEVEL)).edges.length;
   const fromPoint = await box(`[data-id="${pair.from.node}"] .port[data-port="${pair.from.port}"]`);
   const toPoint = await box(`[data-id="${pair.to.node}"] .port[data-port="${pair.to.port}"]`);
   await drag(fromPoint, toPoint);
   await waitSaved();
-  const edgesAfter = await readJson(edgesPath(LEVEL));
+  const edgesAfter = await edgesDoc(LEVEL);
   if (edgesAfter.edges.length !== edgesBefore + 1) {
     const toast = await evaluate(`document.getElementById('toasts').textContent`);
     throw new Error(`связь не создана (${edgesBefore} → ${edgesAfter.edges.length}); тосты: ${toast}`);
@@ -262,7 +265,7 @@ try {
     const toBusy = await box(`[data-id="${occupied.node}"] .port[data-port="${occupied.port}"]`);
     await drag(fromExtra, toBusy);
     await sleep(400);
-    const edgesNow = (await readJson(edgesPath(LEVEL))).edges.length;
+    const edgesNow = (await edgesDoc(LEVEL)).edges.length;
     check('второй поток на вход не прошёл', edgesNow === edgesAfter.edges.length, `связей ${edgesNow}`);
   }
 
@@ -273,8 +276,8 @@ try {
   await waitFor(`document.querySelectorAll('#inspector-body .link-row').length > 0`, 'список связей');
   await evaluate(`document.querySelector('#inspector-body .link-row .pbtn').click()`);
   await waitSaved();
-  const edgesAfterCut = (await readJson(edgesPath(LEVEL))).edges.length;
-  check('связь удалена из файла', edgesAfterCut === edgesBefore, `связей ${edgesAfterCut}`);
+  const edgesAfterCut = (await edgesDoc(LEVEL)).edges.length;
+  check('связь удалена из БД', edgesAfterCut === edgesBefore, `связей ${edgesAfterCut}`);
 
   // 7. Удаление узла и возврат отменой.
   await evaluate(`document.querySelector('[data-id="${NODE}"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))`);
@@ -282,19 +285,18 @@ try {
   await waitFor(`[...document.querySelectorAll('#inspector-body .pbtn')].some(b => b.textContent === 'Удалить узел')`, 'кнопка удаления');
   await evaluate(`[...document.querySelectorAll('#inspector-body .pbtn')].find(b => b.textContent === 'Удалить узел').click()`);
   await waitSaved();
-  const levelAfterDelete = await readJson(levelPath(LEVEL));
+  const levelAfterDelete = await levelDoc(LEVEL);
   check('узел удалён из списка уровня', !levelAfterDelete.nodes.includes(NODE), `узлов ${levelAfterDelete.nodes.length}`);
-  check('папка узла удалена', !existsSync(nodePath(LEVEL, NODE)));
+  check('узел удалён из БД', !hasNode(NODE));
 
   await evaluate(`document.body.focus()`);
   await key('z', 2);
   await waitSaved();
-  const levelAfterUndo = await readJson(levelPath(LEVEL));
-  check('Ctrl+Z вернул узел', levelAfterUndo.nodes.includes(NODE) && existsSync(nodePath(LEVEL, NODE)));
+  const levelAfterUndo = await levelDoc(LEVEL);
+  check('Ctrl+Z вернул узел', levelAfterUndo.nodes.includes(NODE) && hasNode(NODE));
 
   // 8. Контракт группы: синхронизация с фасадом и пересчёт статуса.
   const GROUP = 'l-accept-g1';
-  const groupPath = nodePath(LEVEL, GROUP);
   await evaluate(`document.querySelector('[data-id="${GROUP}"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))`);
   await evaluate(`[...document.querySelectorAll('.inspector-tab')].find(b => b.dataset.tab === 'contract').click()`);
   await waitFor(
@@ -305,7 +307,7 @@ try {
   await evaluate(`[...document.querySelectorAll('#inspector-body .pbtn')].find(b => b.textContent === 'Синхронизировать контракт').click()`);
   await waitSaved();
   await waitFor(`document.querySelector('[data-id="${GROUP}"]').classList.contains('st-ok')`, 'статус после синхронизации');
-  const synced = await readJson(groupPath);
+  const synced = await nodeDoc(GROUP);
   check('синхронизация записана', synced.contract.in.length > 0, `входов ${synced.contract.in.length}`);
   check('статус после синхронизации — в порядке', true);
 
@@ -316,36 +318,36 @@ try {
     select.dispatchEvent(new Event('change', { bubbles: true }));
   })()`);
   await waitSaved();
-  const broken = await readJson(groupPath);
+  const broken = await nodeDoc(GROUP);
   check('смена типа порта записана', broken.contract.in[0].type !== declaredType, broken.contract.in[0].type);
   await waitFor(`document.querySelector('[data-id="${GROUP}"]').classList.contains('st-broken')`, 'контракт стал нарушенным');
   check('статус пересчитан — контракт нарушен', true);
 
   await evaluate(`[...document.querySelectorAll('#inspector-body .pbtn')].find(b => b.textContent === 'Синхронизировать контракт').click()`);
   await waitSaved();
-  const restored = await readJson(groupPath);
+  const restored = await nodeDoc(GROUP);
   check('повторная синхронизация вернула тип', restored.contract.in[0].type === declaredType, restored.contract.in[0].type);
   await waitFor(`document.querySelector('[data-id="${GROUP}"]').classList.contains('st-ok')`, 'статус вернулся');
 
-  // 9. Каталог пресетов: новый узел появляется в файлах.
-  const nodesBeforeAdd = (await readJson(levelPath(LEVEL))).nodes.length;
+  // 9. Каталог пресетов: новый узел появляется в БД.
+  const nodesBeforeAdd = (await levelDoc(LEVEL)).nodes.length;
   await evaluate(`[...document.querySelectorAll('.preset')].find(b => b.title.includes('Операция')).click()`);
   await waitSaved();
-  const levelAfterAdd = await readJson(levelPath(LEVEL));
+  const levelAfterAdd = await levelDoc(LEVEL);
   const addedId = levelAfterAdd.nodes.find((id) => !levelAfterAdd.nodes.slice(0, nodesBeforeAdd).includes(id)) ?? levelAfterAdd.nodes.at(-1);
   check('узел добавлен из каталога', levelAfterAdd.nodes.length === nodesBeforeAdd + 1, `узлов ${levelAfterAdd.nodes.length}`);
-  check('файл нового узла создан', existsSync(nodePath(LEVEL, addedId)), addedId);
+  check('новый узел записан', hasNode(addedId), addedId);
 
   // 9б. Дублирование узла: Ctrl+D создаёт копию с собственными портами.
-  const levelBeforeCopy = await readJson(levelPath(LEVEL));
+  const levelBeforeCopy = await levelDoc(LEVEL);
   await evaluate(`document.querySelector('[data-id="${addedId}"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))`);
   await evaluate(`document.body.focus()`);
   await key('d', 2);
   await waitSaved();
-  const levelAfterCopy = await readJson(levelPath(LEVEL));
+  const levelAfterCopy = await levelDoc(LEVEL);
   const copyId = levelAfterCopy.nodes.find((id) => !levelBeforeCopy.nodes.includes(id));
   check('Ctrl+D создал копию', Boolean(copyId), copyId ?? 'нет');
-  const copyNode = copyId ? await readJson(nodePath(LEVEL, copyId)) : null;
+  const copyNode = copyId ? await nodeDoc(copyId) : null;
   check(
     'у копии собственные порты',
     Boolean(copyNode?.contract.in.every((port) => port.id.startsWith(copyId))),
@@ -354,24 +356,24 @@ try {
   await evaluate(`document.body.focus()`);
   await key('z', 2);
   await waitSaved();
-  const levelAfterCopyUndo = await readJson(levelPath(LEVEL));
+  const levelAfterCopyUndo = await levelDoc(LEVEL);
   check(
     'Ctrl+Z убрал копию',
-    Boolean(copyId) && !levelAfterCopyUndo.nodes.includes(copyId) && !existsSync(nodePath(LEVEL, copyId))
+    Boolean(copyId) && !levelAfterCopyUndo.nodes.includes(copyId) && !hasNode(copyId)
   );
 
   // 9в. Объединение в разрыв связи через контекстное меню связи.
-  const edgesBeforeMerge = (await readJson(edgesPath(LEVEL))).edges;
+  const edgesBeforeMerge = (await edgesDoc(LEVEL)).edges;
   const targetEdge = edgesBeforeMerge[0];
-  const nodesBeforeMerge = (await readJson(levelPath(LEVEL))).nodes;
+  const nodesBeforeMerge = (await levelDoc(LEVEL)).nodes;
   await evaluate(
     `document.querySelector('.edgeg[data-id="${targetEdge.id}"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 400, clientY: 300 }))`
   );
   await waitFor(`document.getElementById('ctx').classList.contains('open')`, 'меню связи');
   await evaluate(`[...document.querySelectorAll('#ctx button')].find(b => b.textContent.includes('объединение')).click()`);
   await waitSaved();
-  const edgesAfterMerge = (await readJson(edgesPath(LEVEL))).edges;
-  const levelAfterMerge = await readJson(levelPath(LEVEL));
+  const edgesAfterMerge = (await edgesDoc(LEVEL)).edges;
+  const levelAfterMerge = await levelDoc(LEVEL);
   const mergeId = levelAfterMerge.nodes.find((id) => !nodesBeforeMerge.includes(id));
   check('объединение появилось в уровне', Boolean(mergeId), mergeId ?? 'нет');
   check('связь заменена двумя', edgesAfterMerge.length === edgesBeforeMerge.length + 1, `связей ${edgesAfterMerge.length}`);
@@ -379,18 +381,18 @@ try {
     'исходная связь разорвана',
     !edgesAfterMerge.some((edge) => edge.from.node === targetEdge.from.node && edge.to.node === targetEdge.to.node)
   );
-  const mergeNode = mergeId ? await readJson(nodePath(LEVEL, mergeId)) : null;
+  const mergeNode = mergeId ? await nodeDoc(mergeId) : null;
   check('у объединения два входа', mergeNode?.contract.in.length === 2, `входов ${mergeNode?.contract.in.length ?? 0}`);
   await key('z', 2);
   await waitSaved();
-  const edgesAfterMergeUndo = (await readJson(edgesPath(LEVEL))).edges;
+  const edgesAfterMergeUndo = (await edgesDoc(LEVEL)).edges;
   check(
     'Ctrl+Z вернул связь',
-    edgesAfterMergeUndo.length === edgesBeforeMerge.length && (!mergeId || !existsSync(nodePath(LEVEL, mergeId)))
+    edgesAfterMergeUndo.length === edgesBeforeMerge.length && (!mergeId || !hasNode(mergeId))
   );
 
   // 9г. Пресет из каталога перетаскивается в точку сцены.
-  const nodesBeforeDrop = (await readJson(levelPath(LEVEL))).nodes.length;
+  const nodesBeforeDrop = (await levelDoc(LEVEL)).nodes.length;
   const presetId = await evaluate(`(() => {
     const chip = [...document.querySelectorAll('.preset')].find((b) => b.title.includes('Скрипт lua'));
     const scene = document.getElementById('scene');
@@ -404,28 +406,28 @@ try {
     return data.getData('application/x-uninode-preset');
   })()`);
   await waitSaved();
-  const levelAfterDrop = await readJson(levelPath(LEVEL));
+  const levelAfterDrop = await levelDoc(LEVEL);
   check('пресет перетащен на сцену', levelAfterDrop.nodes.length === nodesBeforeDrop + 1, presetId);
   const droppedId = levelAfterDrop.nodes.find((id) => !levelAfterMerge.nodes.includes(id) && id !== copyId);
-  const droppedNode = droppedId ? await readJson(nodePath(LEVEL, droppedId)) : null;
+  const droppedNode = droppedId ? await nodeDoc(droppedId) : null;
   check('узел получил пресет lua', droppedNode?.preset === 'lua', droppedNode?.preset ?? 'нет');
   await key('z', 2);
   await waitSaved();
-  check('Ctrl+Z убрал перетащенный узел', Boolean(droppedId) && !existsSync(nodePath(LEVEL, droppedId)));
+  check('Ctrl+Z убрал перетащенный узел', Boolean(droppedId) && !hasNode(droppedId));
 
   // 9д. Сервер не принимает узел, который не проходит схему.
-  const schemaBody = { ...(await readJson(nodePath(LEVEL, NODE))), position: { x: 'сто', y: 0 } };
+  const schemaBody = { ...(await nodeDoc(NODE)), position: { x: 'сто', y: 0 } };
   const status = await evaluate(
     `fetch('/api/projects/${PROJECT}/levels/${LEVEL}/nodes/${NODE}', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(${JSON.stringify(schemaBody)}) }).then((r) => r.status)`
   );
   check('сервер отверг узел вне схемы', status === 400, `HTTP ${status}`);
-  const keptNode = await readJson(nodePath(LEVEL, NODE));
+  const keptNode = await nodeDoc(NODE);
   check('файл после отказа не изменился', typeof keptNode.position.x === 'number', String(keptNode.position.x));
 
   // 10. Мультивыбор и свёртка в группу.
   const A = 'l-accept-g2';
   const B = 'l-accept-g3';
-  const levelBeforeFold = await readJson(levelPath(LEVEL));
+  const levelBeforeFold = await levelDoc(LEVEL);
   await evaluate(`document.querySelector('[data-id="${A}"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))`);
   await evaluate(
     `document.querySelector('[data-id="${B}"]').dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }))`
@@ -435,13 +437,13 @@ try {
 
   await evaluate(`[...document.querySelectorAll('#inspector-body .pbtn')].find(b => b.textContent === 'Свернуть в группу').click()`);
   await waitSaved();
-  const levelAfterFold = await readJson(levelPath(LEVEL));
+  const levelAfterFold = await levelDoc(LEVEL);
   const groupId = levelAfterFold.nodes.find((id) => !levelBeforeFold.nodes.includes(id));
   check('группа появилась в уровне', Boolean(groupId), groupId);
 
-  const group = groupId ? await readJson(nodePath(LEVEL, groupId)) : null;
+  const group = groupId ? await nodeDoc(groupId) : null;
   check('у группы есть вложенный уровень', Boolean(group?.childLevel?.startsWith('l-')), group?.childLevel ?? 'нет');
-  const childLevel = group ? await readJson(levelPath(group.childLevel)) : null;
+  const childLevel = group ? await levelDoc(group.childLevel) : null;
   check('уровень создан с родителем', childLevel?.parent === LEVEL && childLevel?.ownerNode === groupId, childLevel?.parent);
   check(
     'узлы переехали на новый уровень',
@@ -450,15 +452,15 @@ try {
   );
   check('границы уровня на месте', Boolean(childLevel?.nodes.includes(`${group.childLevel}-in`) && childLevel?.nodes.includes(`${group.childLevel}-out`)));
 
-  const projectAfter = await readJson(join(target, 'project.json'));
+  const projectAfter = await projectDoc();
   check('манифест знает новый уровень', projectAfter.levels.some((level) => level.id === group.childLevel));
-  const indexAfter = await readJson(join(target, 'index.json'));
+  const indexAfter = await indexDoc();
   check(
     'индекс переставил узлы',
     indexAfter.nodes.find((item) => item.id === A)?.level === group.childLevel && indexAfter.nodes.some((item) => item.id === groupId)
   );
 
-  const parentEdges = await readJson(edgesPath(LEVEL));
+  const parentEdges = await edgesDoc(LEVEL);
   const touching = parentEdges.edges.filter((edge) => edge.from.node === groupId || edge.to.node === groupId);
   const facadeOk = touching.every((edge) =>
     (edge.from.node === groupId ? edge.from.port : edge.to.port).startsWith(group.childLevel)
@@ -468,22 +470,22 @@ try {
   await evaluate(`document.body.focus()`);
   await key('z', 2);
   await waitSaved();
-  check('отмена убрала уровень', !existsSync(join(target, 'levels', group.childLevel)));
-  const levelUndo = await readJson(levelPath(LEVEL));
+  check('отмена убрала уровень', !hasLevel(group.childLevel));
+  const levelUndo = await levelDoc(LEVEL);
   check('отмена вернула узлы', levelUndo.nodes.includes(A) && levelUndo.nodes.includes(B) && !levelUndo.nodes.includes(groupId));
-  const projectUndo = await readJson(join(target, 'project.json'));
+  const projectUndo = await projectDoc();
   check('отмена убрала уровень из манифеста', !projectUndo.levels.some((level) => level.id === group.childLevel));
 
   // 10б. Разворот группы: обратная операция к свёртке.
   const G1 = 'l-accept-g1';
-  const g1 = await readJson(nodePath(LEVEL, G1));
+  const g1 = await nodeDoc(G1);
   const g1ChildId = g1.childLevel;
-  const g1Child = await readJson(levelPath(g1ChildId));
-  const g1ChildEdges = (await readJson(edgesPath(g1ChildId))).edges;
+  const g1Child = await levelDoc(g1ChildId);
+  const g1ChildEdges = (await edgesDoc(g1ChildId)).edges;
   const g1Inner = g1Child.nodes.filter((id) => id !== `${g1ChildId}-in` && id !== `${g1ChildId}-out`);
   const innerSet = new Set(g1Inner);
   const g1MovedEdges = g1ChildEdges.filter((edge) => innerSet.has(edge.from.node) && innerSet.has(edge.to.node));
-  const edgesBeforeExpand = (await readJson(edgesPath(LEVEL))).edges;
+  const edgesBeforeExpand = (await edgesDoc(LEVEL)).edges;
 
   await evaluate(`document.querySelector('[data-id="${G1}"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))`);
   await evaluate(`[...document.querySelectorAll('.inspector-tab')].find(b => b.dataset.tab === 'properties').click()`);
@@ -495,14 +497,14 @@ try {
   // Разворот читает вложенный уровень с диска: сначала ждём состояние, потом запись.
   await waitFor(`!window.uninode.store.get().nodes.some((node) => node.id === '${G1}')`, 'группа развернулась');
   await waitSaved();
-  const levelAfterExpand = await readJson(levelPath(LEVEL));
+  const levelAfterExpand = await levelDoc(LEVEL);
   check('группа исчезла из уровня', !levelAfterExpand.nodes.includes(G1));
   check('внутренние узлы вернулись', g1Inner.every((id) => levelAfterExpand.nodes.includes(id)), `узлов ${g1Inner.length}`);
-  check('файл группы удалён', !existsSync(nodePath(LEVEL, G1)));
-  check('вложенный уровень удалён', !existsSync(levelPath(g1ChildId)));
-  const projectAfterExpand = await readJson(join(target, 'project.json'));
+  check('группа удалена', !hasNode(G1));
+  check('вложенный уровень удалён', !hasLevel(g1ChildId));
+  const projectAfterExpand = await projectDoc();
   check('манифест забыл уровень', !projectAfterExpand.levels.some((level) => level.id === g1ChildId));
-  const edgesAfterExpand = (await readJson(edgesPath(LEVEL))).edges;
+  const edgesAfterExpand = (await edgesDoc(LEVEL)).edges;
   check('связи не ссылаются на группу', !edgesAfterExpand.some((edge) => edge.from.node === G1 || edge.to.node === G1));
   check(
     'внутренние связи перенесены',
@@ -513,21 +515,21 @@ try {
   await evaluate(`document.body.focus()`);
   await key('z', 2);
   await waitSaved();
-  const levelAfterExpandUndo = await readJson(levelPath(LEVEL));
-  check('Ctrl+Z вернул группу', levelAfterExpandUndo.nodes.includes(G1) && existsSync(nodePath(LEVEL, G1)));
-  check('Ctrl+Z вернул вложенный уровень', existsSync(levelPath(g1ChildId)));
-  const edgesAfterExpandUndo = (await readJson(edgesPath(LEVEL))).edges;
+  const levelAfterExpandUndo = await levelDoc(LEVEL);
+  check('Ctrl+Z вернул группу', levelAfterExpandUndo.nodes.includes(G1) && hasNode(G1));
+  check('Ctrl+Z вернул вложенный уровень', hasLevel(g1ChildId));
+  const edgesAfterExpandUndo = (await edgesDoc(LEVEL)).edges;
   check('Ctrl+Z вернул связи', edgesAfterExpandUndo.length === edgesBeforeExpand.length, `связей ${edgesAfterExpandUndo.length}`);
 
-  // 11. Перезагрузка: интерфейс показывает то, что лежит в файлах.
-  const titleNow = (await readJson(nodePath(LEVEL, NODE))).title;
+  // 11. Перезагрузка: интерфейс показывает то, что лежит в БД.
+  const titleNow = (await nodeDoc(NODE)).title;
   await evaluate(`window.__beforeReload = true`);
   await send('Page.reload');
   // Метка живёт только в старом документе: её исчезновение и есть признак новой страницы.
   await waitFor(`window.__beforeReload === undefined && document.querySelectorAll('.node').length > 0`, 'перезагрузка');
   await evaluate(`document.querySelector('[data-id="${NODE}"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))`);
   await waitFor(`document.getElementById('inspector-title').textContent === ${JSON.stringify(titleNow)}`, 'имя после перезагрузки');
-  check('после перезагрузки данные из файлов', true, titleNow);
+  check('после перезагрузки данные из БД', true, titleNow);
 
   // Отказ схемы — ожидаемый: убираем его из счётчиков ошибок.
   const expected = `400 http://localhost:8080/api/projects/${PROJECT}/levels/${LEVEL}/nodes/${NODE}`;
@@ -542,7 +544,9 @@ try {
   socket.close();
   chrome.kill();
   await rm(profile, { recursive: true, force: true }).catch(() => {});
-  await rm(target, { recursive: true, force: true }).catch(() => {});
+  db.close();
+  await fetch(`${BASE}/api/projects/${PROJECT}`, { method: 'DELETE' }).catch(() => {});
+  await rm(target, { force: true }).catch(() => {});
 }
 
 const failed = checks.filter((item) => !item.ok).length;

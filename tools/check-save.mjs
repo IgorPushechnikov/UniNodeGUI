@@ -116,6 +116,68 @@ function nodeBody(title) {
   check('удаление: DELETE без тела', calls[3].method === 'DELETE' && calls[3].body === null, `${calls[3].method} ${calls[3].body}`);
 }
 
+// 5. Транзакция: набор операций уходит одним POST, порядок сохранён.
+{
+  const calls = [];
+  const saver = createSaver({
+    base: 'http://example.test',
+    retryDelays: [],
+    fetchImpl: async (url, init) => {
+      calls.push({ url, method: init.method, body: JSON.parse(init.body) });
+      return okResponse();
+    }
+  });
+
+  await saver.transaction('warehouse', [
+    { op: 'level', level: { id: 'l-g', name: 'Группа' } },
+    { op: 'node', level: 'l-g', node: { id: 'g-1', title: 'Узел' } },
+    { op: 'edges', level: 'l-g', edges: [] },
+    { op: 'removeNode', level: 'l-root', node: 'n-9' }
+  ]);
+
+  const call = calls[0];
+  check('транзакция: один запрос', calls.length === 1, `запросов ${calls.length}`);
+  check('транзакция: метод POST', call.method === 'POST', call.method);
+  check('транзакция: адрес /transaction', call.url.endsWith('/api/projects/warehouse/transaction'), call.url);
+  check('транзакция: операции в теле', Array.isArray(call.body.operations) && call.body.operations.length === 4, JSON.stringify(call.body));
+  check(
+    'транзакция: порядок операций сохранён',
+    call.body.operations.map((item) => item.op).join(',') === 'level,node,edges,removeNode',
+    JSON.stringify(call.body.operations.map((item) => item.op))
+  );
+  check('транзакция: очередь пуста', saver.status().state === 'idle', JSON.stringify(saver.status()));
+}
+
+// 6. Транзакция с отказом: видна в failed и повторяется целиком.
+{
+  let attempts = 0;
+  let failing = true;
+  const bodies = [];
+  const saver = createSaver({
+    base: 'http://example.test',
+    retryDelays: [0],
+    fetchImpl: async (url, init) => {
+      attempts += 1;
+      bodies.push(JSON.parse(init.body));
+      return failing ? failResponse(400) : okResponse();
+    }
+  });
+
+  const ops = [
+    { op: 'level', level: { id: 'l-g', name: 'Группа' } },
+    { op: 'node', level: 'l-g', node: { id: 'g-1', title: 'Узел' } }
+  ];
+  const outcome = await saver.transaction('warehouse', ops);
+  check('транзакция: отказ доложен', outcome.ok === false && outcome.error.includes('400'), JSON.stringify(outcome));
+  check('транзакция: задача в failed', saver.failed().length === 1, `failed ${saver.failed().length}`);
+
+  failing = false;
+  await saver.retryFailed();
+  // Первая отправка тратит обе попытки (retryDelays), retryFailed — третью.
+  check('транзакция: повтор ушёл тем же телом', attempts === 3 && bodies[2].operations.length === 2, `попыток ${attempts}`);
+  check('транзакция: после повтора failed пуст', saver.failed().length === 0, `failed ${saver.failed().length}`);
+}
+
 const failed = checks.filter((item) => !item.ok);
 for (const item of checks) console.log(`${item.ok ? 'ok  ' : 'ПЛОХ'} ${item.name}${item.ok ? '' : `  → ${item.detail}`}`);
 console.log(`проверок: ${checks.length}, провалено: ${failed.length}`);

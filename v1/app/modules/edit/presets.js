@@ -1,21 +1,38 @@
 /**
  * Каталог пресетов: из чего собирают уровень.
  *
- * Пресет задаёт только заготовку — иконку, цвет, поведение и порты.
- * Контракт можно править после вставки, поэтому входы и выходы здесь
- * минимальные: операция получает один вход и один выход.
+ * Список живёт в shared/presets/presets.json (ADR-0006) — здесь только
+ * загрузка и материализация. Пресет задаёт заготовку — иконку, цвет,
+ * поведение и порты. Контракт можно править после вставки, поэтому
+ * входы и выходы минимальные.
  */
-export const PRESETS = [
-  { id: 'op', title: 'Операция', icon: '⚙', color: 'op', effect: 'pure', in: 1, out: 1 },
-  { id: 'lua', title: 'Скрипт lua', icon: 'ƒ', color: 'lua', effect: 'pure', in: 1, out: 1 },
-  { id: 'ai', title: 'Внешний вызов', icon: '✦', color: 'ai', effect: 'ext', in: 1, out: 1 },
-  { id: 'const', title: 'Константа', icon: '=', color: 'const', effect: 'pure', in: 0, out: 1 },
-  { id: 'note', title: 'Заметка', icon: '✎', color: 'note', effect: 'pure', in: 0, out: 0 },
-  { id: 'merge', title: 'Объединение', icon: '⋈', color: 'merge', effect: 'pure', in: 2, out: 1 }
-];
+let pending = null;
+let list = [];
+
+/** Грузит каталог один раз; повторные вызовы получают тот же промис. */
+export function loadPresets() {
+  if (!pending) {
+    pending = fetch('/shared/presets/presets.json')
+      .then((response) => {
+        if (!response.ok) throw new Error(`каталог пресетов недоступен: ${response.status}`);
+        return response.json();
+      })
+      .then((data) => {
+        list = data.presets;
+        return list;
+      });
+  }
+  return pending;
+}
+
+/** Загруженный список; до первой загрузки пуст. */
+export function presetsList() {
+  return list;
+}
 
 export function blankNode(presetId, { id, position }) {
-  const spec = PRESETS.find((item) => item.id === presetId) ?? PRESETS[0];
+  if (list.length === 0) throw new Error('каталог пресетов ещё не загружен');
+  const spec = list.find((item) => item.id === presetId) ?? list[0];
   const ports = (side, count) =>
     Array.from({ length: count }, (_, index) => ({
       id: `${id}-${side === 'in' ? 'i' : 'o'}${index + 1}`,
@@ -27,7 +44,7 @@ export function blankNode(presetId, { id, position }) {
     id,
     title: spec.title,
     preset: spec.id,
-    contract: { in: ports('in', spec.in), out: ports('out', spec.out) },
+    contract: { in: ports('in', spec.ports.in), out: ports('out', spec.ports.out) },
     params: [],
     content: {},
     behavior: { effect: spec.effect, deterministic: true },
