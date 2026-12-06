@@ -1,0 +1,554 @@
+/**
+ * Документы проекта поверх SQLite (ADR-0006).
+ *
+ * Один модуль на все преобразования «JSON-документ <-> строки таблиц»:
+ * им пользуются миграция, экспорт, сервер и проверка эквивалентности.
+ * Формы документов в точности прежние (node.json, edges.json, level.json,
+ * project.json, index.json) — интерфейс и валидатор ничего не знают о БД.
+ *
+ * Ключевой приём: сервер отдаёт документы по старым адресам, собирая их
+ * из БД на лету, поэтому load.js не меняется.
+ *
+ * Порядок узлов уровня живёт в level_nodes, а не в nodes.ord: список
+ * уровня приходит к серверу раньше строк узлов (сначала POST /levels,
+ * потом PUT узлов), поэтому состав уровня нельзя держать на узлах.
+ */
+import { DatabaseSync } from 'node:sqlite';
+import { readFileSync, rmSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const SCHEMA_FILE = join(dirname(fileURLToPath(import.meta.url)), '..', 'shared', 'schema', 'project.sql');
+
+/** Новый файл БД по шаблону project.sql. Существующий файл стирается. */
+export function createDatabase(dbPath) {
+  rmSync(dbPath, { force: true });
+  const db = new DatabaseSync(dbPath);
+  db.exec(readFileSync(SCHEMA_FILE, 'utf8'));
+  return db;
+}
+
+/** Существующий файл БД. */
+export function openDatabase(dbPath) {
+  return new DatabaseSync(dbPath);
+}
+
+/**
+ * Транзакция: функция либо целиком применяется, либо целиком откатывается.
+ * Реентерабельна: операция внутри групповой транзакции не открывает
+ * свою BEGIN, а присоединяется к внешней — откат остаётся общим.
+ */
+export function inTransaction(db, fn) {
+  if (db.isTransaction) return fn();
+  db.exec('BEGIN');
+  try {
+    const result = fn();
+    db.exec('COMMIT');
+    return result;
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
+// ------------------------------------------------------------
+// Запись: полный проект (миграция)
+// ------------------------------------------------------------
+
+/**
+ * Полная запись проекта одной транзакцией. Ожидает пустую БД
+ * (свежую из createDatabase): перезапись делает вызывающий код,
+ * пересоздавая файл, — так миграция идемпотентна.
+ *
+ * docs — { project, levels: [{ level, nodes, edges, files }] },
+ * где level/nodes/edges — документы в прежних JSON-формах,
+ * files — [{ nodeId, name, mime, content }] содержимого узлов.
+ */
+export function writeProject(db, docs) {
+  const { project, levels } = docs;
+
+  inTransaction(db, () => {
+    db.prepare("INSERT OR REPLACE INTO metadata (key, value) VALUES ('format', ?)").run(project.format);
+    db.prepare("INSERT OR REPLACE INTO metadata (key, value) VALUES ('project_id', ?)").run(project.id);
+    db.prepare("INSERT OR REPLACE INTO metadata (key, value) VALUES ('project_name', ?)").run(project.name);
+    db.prepare("INSERT OR REPLACE INTO metadata (key, value) VALUES ('root_level', ?)").run(project.rootLevel);
+
+    insertLevelRows(db, project, levels);
+    insertLevelNodes(db, levels);
+
+    const insNode = db.prepare(
+      `INSERT INTO nodes (node_id, level_id, title, preset, boundary, child_level_id, effect, deterministic,
+                          view_icon, view_color, pos_x, pos_y, note, value, runtime, entry)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+    const insPort = db.prepare(
+      'INSERT INTO ports (node_id, port_id, side, name, type, port_ord) VALUES (?, ?, ?, ?, ?, ?)'
+    );
+    const insParam = db.prepare(
+      'INSERT INTO params (node_id, param_id, name, type, target_node, target_field, value_json, param_ord) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+    );
+
+    for (const { level, nodes, files } of levels) {
+      for (const node of nodes) {
+        insertNodeRow(db, insNode, insPort, insParam, level.id, node);
+      }
+      for (const file of files ?? []) {
+        db.prepare('INSERT INTO node_files (node_id, name, mime, content, sha256) VALUES (?, ?, ?, ?, ?)').run(
+          file.nodeId, file.name, file.mime ?? 'text/plain', file.content, null
+        );
+      }
+    }
+
+    const insEdge = db.prepare(
+      'INSERT INTO edges (edge_id, level_id, ord, from_node, from_port, to_node, to_port) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    );
+    for (const { level, edges } of levels) {
+      edges.forEach((edge, index) => {
+        insEdge.run(edge.id, level.id, index, edge.from.node, edge.from.port, edge.to.node, edge.to.port);
+      });
+    }
+  });
+}
+
+/** Уровни из манифеста. Родитель проставляется вторым проходом:
+ *  вложенный уровень в манифесте бывает раньше родителя, а FK немедленный. */
+function insertLevelRows(db, project, levels) {
+  const insLevel = db.prepare(
+    'INSERT INTO levels (level_id, ord, name, parent_id, owner_node_id, atoms, camera_x, camera_y, camera_k) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+  );
+  project.levels.forEach((entry, index) => {
+    const camera = levels.find((item) => item.level.id === entry.id)?.level.camera ?? { x: 0, y: 0, k: 1 };
+    insLevel.run(entry.id, index, entry.name, null, entry.ownerNode ?? null, entry.atoms ?? 0, camera.x, camera.y, camera.k);
+  });
+  const setParent = db.prepare('UPDATE levels SET parent_id = ? WHERE level_id = ?');
+  for (const entry of project.levels) {
+    if (entry.parent) setParent.run(entry.parent, entry.id);
+  }
+}
+
+function insertLevelNodes(db, levels) {
+  const ins = db.prepare('INSERT INTO level_nodes (level_id, node_id, ord) VALUES (?, ?, ?)');
+  for (const { level } of levels) {
+    level.nodes.forEach((nodeId, index) => ins.run(level.id, nodeId, index));
+  }
+}
+
+function insertNodeRow(db, insNode, insPort, insParam, levelId, node) {
+  const content = node.content ?? {};
+  insNode.run(
+    node.id,
+    levelId,
+    node.title,
+    node.preset,
+    node.boundary ?? null,
+    node.childLevel ?? null,
+    node.behavior?.effect ?? 'pure',
+    node.behavior?.deterministic === false ? 0 : 1,
+    node.view?.icon ?? null,
+    node.view?.color ?? null,
+    node.position?.x ?? 0,
+    node.position?.y ?? 0,
+    content.note ?? null,
+    'value' in content ? JSON.stringify(content.value) : null,
+    content.runtime ?? null,
+    content.entry ?? null
+  );
+  insertPortsAndParams(db, insPort, insParam, node);
+}
+
+function insertPortsAndParams(db, insPort, insParam, node) {
+  (node.contract?.in ?? []).forEach((port, index) => insPort.run(node.id, port.id, 'in', port.name, port.type ?? 'any', index));
+  (node.contract?.out ?? []).forEach((port, index) => insPort.run(node.id, port.id, 'out', port.name, port.type ?? 'any', index));
+  (node.params ?? []).forEach((param, index) =>
+    insParam.run(node.id, param.id, param.name, param.type ?? 'any', param.target.node, param.target.field,
+      'value' in param ? JSON.stringify(param.value) : null, index)
+  );
+}
+
+// ------------------------------------------------------------
+// Чтение: документные сборки для сервера
+// ------------------------------------------------------------
+
+function meta(db) {
+  return Object.fromEntries(db.prepare('SELECT key, value FROM metadata').all().map((row) => [row.key, row.value]));
+}
+
+function cameraOf(row) {
+  return { x: row.camera_x, y: row.camera_y, k: row.camera_k };
+}
+
+export function getProjectDoc(db) {
+  const m = meta(db);
+  return {
+    format: m.format ?? 'uninode/1.0',
+    id: m.project_id,
+    name: m.project_name,
+    rootLevel: m.root_level,
+    levels: db.prepare('SELECT * FROM levels ORDER BY ord').all().map((row) => ({
+      id: row.level_id,
+      name: row.name,
+      parent: row.parent_id,
+      ownerNode: row.owner_node_id,
+      atoms: row.atoms
+    }))
+  };
+}
+
+export function getIndexDoc(db) {
+  return {
+    nodes: db.prepare(
+      `SELECT n.node_id AS id, ln.level_id AS level, n.title, n.preset, n.boundary
+       FROM level_nodes ln
+       JOIN levels l ON l.level_id = ln.level_id
+       JOIN nodes n ON n.node_id = ln.node_id
+       ORDER BY l.ord, ln.ord`
+    ).all().map((row) => ({
+      id: row.id,
+      level: row.level,
+      title: row.title,
+      preset: row.preset,
+      ...(row.boundary === null ? {} : { boundary: row.boundary })
+    }))
+  };
+}
+
+export function getLevelDoc(db, levelId) {
+  const row = db.prepare('SELECT * FROM levels WHERE level_id = ?').get(levelId);
+  if (!row) return null;
+  return {
+    id: row.level_id,
+    name: row.name,
+    parent: row.parent_id,
+    ownerNode: row.owner_node_id,
+    nodes: db.prepare('SELECT node_id FROM level_nodes WHERE level_id = ? ORDER BY ord').all(levelId).map((item) => item.node_id),
+    camera: cameraOf(row)
+  };
+}
+
+export function getEdgesDoc(db, levelId) {
+  return {
+    edges: db.prepare('SELECT * FROM edges WHERE level_id = ? ORDER BY ord').all(levelId).map((row) => ({
+      id: row.edge_id,
+      from: { node: row.from_node, port: row.from_port },
+      to: { node: row.to_node, port: row.to_port }
+    }))
+  };
+}
+
+/** Узел в форме node.json; ports и params — по ord. */
+export function getNodeDoc(db, nodeId) {
+  const row = db.prepare('SELECT * FROM nodes WHERE node_id = ?').get(nodeId);
+  if (!row) return null;
+  const ports = db.prepare('SELECT * FROM ports WHERE node_id = ? ORDER BY side, port_ord').all(nodeId);
+  const params = db.prepare('SELECT * FROM params WHERE node_id = ? ORDER BY param_ord').all(nodeId);
+  return nodeToDoc(row, ports, params);
+}
+
+function nodeToDoc(row, ports, params) {
+  const doc = {
+    id: row.node_id,
+    title: row.title,
+    preset: row.preset,
+    contract: {
+      in: ports.filter((p) => p.side === 'in').map((p) => ({ id: p.port_id, name: p.name, type: p.type })),
+      out: ports.filter((p) => p.side === 'out').map((p) => ({ id: p.port_id, name: p.name, type: p.type }))
+    },
+    params: params.map((p) => ({
+      id: p.param_id,
+      name: p.name,
+      type: p.type,
+      target: { node: p.target_node, field: p.target_field },
+      ...(p.value_json === null ? {} : { value: JSON.parse(p.value_json) })
+    })),
+    content: {},
+    behavior: { effect: row.effect, deterministic: row.deterministic === 1 },
+    view: row.view_color === null ? { icon: row.view_icon } : { icon: row.view_icon, color: row.view_color },
+    childLevel: row.child_level_id,
+    position: { x: row.pos_x, y: row.pos_y }
+  };
+  if (row.runtime !== null) doc.content.runtime = row.runtime;
+  if (row.entry !== null) doc.content.entry = row.entry;
+  if (row.note !== null) doc.content.note = row.note;
+  if (row.value !== null) doc.content.value = JSON.parse(row.value);
+  if (row.boundary !== null) doc.boundary = row.boundary;
+  return doc;
+}
+
+export function getContentFile(db, nodeId, fileName) {
+  const row = db.prepare('SELECT mime, content FROM node_files WHERE node_id = ? AND name = ?').get(nodeId, fileName);
+  return row ?? null;
+}
+
+// ------------------------------------------------------------
+// Чтение: весь проект (экспорт, проверка эквивалентности)
+// ------------------------------------------------------------
+
+/**
+ * Чтение всего проекта в прежних JSON-формах.
+ * Возвращает { project, index, levels: [{ level, nodes, edges, files }] }.
+ */
+export function readProject(db) {
+  const levelRows = db.prepare('SELECT * FROM levels ORDER BY ord').all();
+  const nodeRows = new Map(db.prepare('SELECT * FROM nodes').all().map((row) => [row.node_id, row]));
+  const portRows = db.prepare('SELECT * FROM ports ORDER BY node_id, side, port_ord').all();
+  const paramRows = db.prepare('SELECT * FROM params ORDER BY node_id, param_ord').all();
+  const fileRows = db.prepare('SELECT node_id, name, mime, content FROM node_files ORDER BY node_id, name').all();
+  const edgeRows = db.prepare('SELECT * FROM edges ORDER BY level_id, ord').all();
+  const mappingRows = db.prepare(
+    'SELECT ln.level_id, ln.node_id FROM level_nodes ln JOIN levels l ON l.level_id = ln.level_id ORDER BY l.ord, ln.ord'
+  ).all();
+
+  const portsByNode = new Map();
+  for (const row of portRows) {
+    if (!portsByNode.has(row.node_id)) portsByNode.set(row.node_id, []);
+    portsByNode.get(row.node_id).push(row);
+  }
+  const paramsByNode = new Map();
+  for (const row of paramRows) {
+    if (!paramsByNode.has(row.node_id)) paramsByNode.set(row.node_id, []);
+    paramsByNode.get(row.node_id).push(row);
+  }
+  const filesByNode = new Map();
+  for (const row of fileRows) {
+    if (!filesByNode.has(row.node_id)) filesByNode.set(row.node_id, []);
+    filesByNode.get(row.node_id).push(row);
+  }
+  const edgesByLevel = new Map();
+  for (const row of edgeRows) {
+    if (!edgesByLevel.has(row.level_id)) edgesByLevel.set(row.level_id, []);
+    edgesByLevel.get(row.level_id).push(row);
+  }
+  const idsByLevel = new Map();
+  for (const row of mappingRows) {
+    if (!idsByLevel.has(row.level_id)) idsByLevel.set(row.level_id, []);
+    idsByLevel.get(row.level_id).push(row.node_id);
+  }
+
+  const levels = levelRows.map((row) => {
+    const nodeIds = idsByLevel.get(row.level_id) ?? [];
+    const nodes = nodeIds
+      .map((id) => nodeRows.get(id))
+      .filter(Boolean)
+      .map((nodeRow) => nodeToDoc(nodeRow, portsByNode.get(nodeRow.node_id) ?? [], paramsByNode.get(nodeRow.node_id) ?? []));
+    const level = {
+      id: row.level_id,
+      name: row.name,
+      parent: row.parent_id,
+      ownerNode: row.owner_node_id,
+      nodes: nodeIds,
+      camera: cameraOf(row)
+    };
+    const edges = (edgesByLevel.get(row.level_id) ?? []).map((edge) => ({
+      id: edge.edge_id,
+      from: { node: edge.from_node, port: edge.from_port },
+      to: { node: edge.to_node, port: edge.to_port }
+    }));
+    const files = nodes.flatMap((node) =>
+      (filesByNode.get(node.id) ?? []).map((file) => ({
+        nodeId: node.id,
+        name: file.name,
+        mime: file.mime,
+        content: file.content
+      }))
+    );
+    return { level, nodes, edges, files };
+  });
+
+  return { project: getProjectDoc(db), index: getIndexDoc(db), levels };
+}
+
+// ------------------------------------------------------------
+// Запись: адресные операции сервера (каждая — транзакция)
+// ------------------------------------------------------------
+
+/** Новый проект: пустой файл с корневым уровнем. */
+export function createProjectDatabase(dbPath, project) {
+  const db = createDatabase(dbPath);
+  inTransaction(db, () => {
+    db.prepare("INSERT INTO metadata (key, value) VALUES ('format', ?)").run(project.format);
+    db.prepare("INSERT INTO metadata (key, value) VALUES ('project_id', ?)").run(project.id);
+    db.prepare("INSERT INTO metadata (key, value) VALUES ('project_name', ?)").run(project.name);
+    db.prepare("INSERT INTO metadata (key, value) VALUES ('root_level', ?)").run(project.rootLevel);
+    for (const [index, entry] of project.levels.entries()) {
+      db.prepare(
+        'INSERT INTO levels (level_id, ord, name, parent_id, owner_node_id, atoms, camera_x, camera_y, camera_k) VALUES (?, ?, ?, ?, ?, ?, 0, 0, 1)'
+      ).run(entry.id, index, entry.name, entry.parent ?? null, entry.ownerNode ?? null, entry.atoms ?? 0);
+    }
+  });
+  return db;
+}
+
+/**
+ * PUT узла: строка узла целиком, порты и параметры пересобираются.
+ * Обновление, а не INSERT OR REPLACE: REPLACE сначала удаляет строку,
+ * и каскад внешних ключей стёр бы связи и уровень-владелец этого узла.
+ */
+export function putNode(db, levelId, node) {
+  inTransaction(db, () => {
+    db.prepare('DELETE FROM ports WHERE node_id = ?').run(node.id);
+    db.prepare('DELETE FROM params WHERE node_id = ?').run(node.id);
+    db.prepare('DELETE FROM node_files WHERE node_id = ?').run(node.id);
+    const content = node.content ?? {};
+    const updated = db.prepare(
+      `UPDATE nodes SET level_id = ?, title = ?, preset = ?, boundary = ?, child_level_id = ?,
+         effect = ?, deterministic = ?, view_icon = ?, view_color = ?, pos_x = ?, pos_y = ?,
+         note = ?, value = ?, runtime = ?, entry = ?
+       WHERE node_id = ?`
+    ).run(
+      levelId,
+      node.title,
+      node.preset,
+      node.boundary ?? null,
+      node.childLevel ?? null,
+      node.behavior?.effect ?? 'pure',
+      node.behavior?.deterministic === false ? 0 : 1,
+      node.view?.icon ?? null,
+      node.view?.color ?? null,
+      node.position?.x ?? 0,
+      node.position?.y ?? 0,
+      content.note ?? null,
+      'value' in content ? JSON.stringify(content.value) : null,
+      content.runtime ?? null,
+      content.entry ?? null,
+      node.id
+    );
+    if (updated.changes === 0) {
+      insertNodeRow(
+        db,
+        db.prepare(
+          `INSERT INTO nodes (node_id, level_id, title, preset, boundary, child_level_id, effect, deterministic,
+                              view_icon, view_color, pos_x, pos_y, note, value, runtime, entry)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ),
+        db.prepare('INSERT INTO ports (node_id, port_id, side, name, type, port_ord) VALUES (?, ?, ?, ?, ?, ?)'),
+        db.prepare('INSERT INTO params (node_id, param_id, name, type, target_node, target_field, value_json, param_ord) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'),
+        levelId,
+        node
+      );
+    } else {
+      insertPortsAndParams(
+        db,
+        db.prepare('INSERT INTO ports (node_id, port_id, side, name, type, port_ord) VALUES (?, ?, ?, ?, ?, ?)'),
+        db.prepare('INSERT INTO params (node_id, param_id, name, type, target_node, target_field, value_json, param_ord) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'),
+        node
+      );
+    }
+  });
+}
+
+/**
+ * DELETE узла с уровня. Узел в БД один, а «удаление с уровня» может значить
+ * переезд (свёртка: узел уже пересоздан под дочерним уровнем) — поэтому
+ * снимается маппинг этого уровня, а строка узла удаляется, только если
+ * ссылок на неё не осталось.
+ */
+export function deleteNode(db, levelId, nodeId) {
+  inTransaction(db, () => {
+    db.prepare('DELETE FROM level_nodes WHERE node_id = ? AND level_id = ?').run(nodeId, levelId);
+    db.prepare(
+      'DELETE FROM nodes WHERE node_id = ? AND NOT EXISTS (SELECT 1 FROM level_nodes WHERE node_id = ?)'
+    ).run(nodeId, nodeId);
+  });
+}
+
+/** PUT связей уровня: список целиком, порядок — как прислан. */
+export function putEdges(db, levelId, edges) {
+  inTransaction(db, () => {
+    db.prepare('DELETE FROM edges WHERE level_id = ?').run(levelId);
+    const ins = db.prepare(
+      'INSERT INTO edges (edge_id, level_id, ord, from_node, from_port, to_node, to_port) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    );
+    edges.forEach((edge, index) => {
+      ins.run(edge.id, levelId, index, edge.from.node, edge.from.port, edge.to.node, edge.to.port);
+    });
+  });
+}
+
+/** PUT/POST уровня: свойства плюс состав узлов (список может содержать
+ *  идентификаторы узлов, строки которых придут следующим запросом). */
+export function putLevel(db, level) {
+  inTransaction(db, () => {
+    const updated = db.prepare(
+      `INSERT INTO levels (level_id, ord, name, parent_id, owner_node_id, atoms, camera_x, camera_y, camera_k)
+       VALUES (?, 0, ?, ?, ?, 0, ?, ?, ?)
+       ON CONFLICT (level_id) DO UPDATE SET
+         name = excluded.name, parent_id = excluded.parent_id, owner_node_id = excluded.owner_node_id,
+         camera_x = excluded.camera_x, camera_y = excluded.camera_y, camera_k = excluded.camera_k`
+    ).run(
+      level.id, level.name, level.parent ?? null, level.ownerNode ?? null,
+      level.camera?.x ?? 0, level.camera?.y ?? 0, level.camera?.k ?? 1
+    );
+    if (updated.changes === 0) throw new Error(`уровень ${level.id} не записан`);
+
+    // ord нового уровня — после существующих; порядок манифеста чинит PUT проекта.
+    const ordRow = db.prepare('SELECT COUNT(*) AS c FROM levels').get();
+    db.prepare('UPDATE levels SET ord = ? WHERE level_id = ? AND ord = 0').run(ordRow.c - 1, level.id);
+
+    db.prepare('DELETE FROM level_nodes WHERE level_id = ?').run(level.id);
+    const ins = db.prepare('INSERT INTO level_nodes (level_id, node_id, ord) VALUES (?, ?, ?)');
+    (level.nodes ?? []).forEach((nodeId, index) => ins.run(level.id, nodeId, index));
+  });
+}
+
+/** DELETE уровня: маппинг уровня чистится явно (нет FK), узлы и связи
+ *  уровня удаляет CASCADE по levels. */
+export function deleteLevel(db, levelId) {
+  inTransaction(db, () => {
+    db.prepare('DELETE FROM level_nodes WHERE level_id = ?').run(levelId);
+    db.prepare('DELETE FROM levels WHERE level_id = ?').run(levelId);
+  });
+}
+
+/** PUT манифеста: состав уровней и их порядок, счётчики atoms. */
+export function putProject(db, project) {
+  inTransaction(db, () => {
+    const keep = project.levels.map((entry) => entry.id);
+    const remove = db.prepare(
+      `DELETE FROM levels WHERE level_id NOT IN (${keep.map(() => '?').join(',') || "''"})`
+    );
+    remove.run(...(keep.length ? keep : ['']));
+
+    const upsert = db.prepare(
+      `INSERT INTO levels (level_id, ord, name, parent_id, owner_node_id, atoms, camera_x, camera_y, camera_k)
+       VALUES (?, ?, ?, ?, ?, ?, 0, 0, 1)
+       ON CONFLICT (level_id) DO UPDATE SET
+         ord = excluded.ord, name = excluded.name, parent_id = excluded.parent_id,
+         owner_node_id = excluded.owner_node_id, atoms = excluded.atoms`
+    );
+    project.levels.forEach((entry, index) => {
+      upsert.run(entry.id, index, entry.name, entry.parent ?? null, entry.ownerNode ?? null, entry.atoms ?? 0);
+    });
+
+    db.prepare("UPDATE metadata SET value = ? WHERE key = 'project_name'").run(project.name);
+    db.prepare("UPDATE metadata SET value = ? WHERE key = 'root_level'").run(project.rootLevel);
+  });
+}
+
+/** PATCH проекта: переименование. */
+export function renameProject(db, name) {
+  inTransaction(db, () => {
+    db.prepare("UPDATE metadata SET value = ? WHERE key = 'project_name'").run(name);
+  });
+}
+
+/** Счётчики для списка проектов на стартовой странице. */
+export function projectStats(db) {
+  const m = meta(db);
+  const root = db.prepare('SELECT name, atoms FROM levels WHERE level_id = ?').get(m.root_level);
+  return {
+    id: m.project_id,
+    name: m.project_name,
+    levels: db.prepare('SELECT COUNT(*) AS c FROM levels').get().c,
+    nodes: db.prepare('SELECT COUNT(*) AS c FROM level_nodes').get().c,
+    atoms: root?.atoms ?? 0
+  };
+}
+
+// ------------------------------------------------------------
+// Разное
+// ------------------------------------------------------------
+
+/** Имя файла в node_files из прежнего entry ('content/prompt.md' -> 'prompt.md'). */
+export function fileNameFromEntry(entry) {
+  return entry.startsWith('content/') ? entry.slice('content/'.length) : entry;
+}

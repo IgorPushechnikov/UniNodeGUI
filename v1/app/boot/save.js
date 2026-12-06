@@ -33,6 +33,7 @@ export function createSaver(options = {}) {
   const waiters = new Set();
   let running = false;
   let savedAt = null;
+  let txSeq = 0;
 
   const snapshot = () => ({
     state: failed.length > 0 ? 'error' : running || queue.size > 0 ? 'saving' : 'idle',
@@ -205,6 +206,23 @@ export function createSaver(options = {}) {
         url: url(`projects/${segment(projectId)}/index`),
         body: index,
         label: `индекс ${projectId}`,
+        after: () => dropProject(projectId)
+      });
+    },
+
+    /**
+     * Набор операций одним запросом: сервер применяет их в одной транзакции
+     * БД — либо всё, либо ничего. Порядок операций значим: сначала то, на что
+     * ссылаются поздние шаги (уровень — раньше своих узлов).
+     */
+    transaction(projectId, operations) {
+      txSeq += 1;
+      return enqueue({
+        key: `tx:${projectId}/${txSeq}`,
+        method: 'POST',
+        url: url(`projects/${segment(projectId)}/transaction`),
+        body: { operations },
+        label: `транзакция: ${operations.length} опер.`,
         after: () => dropProject(projectId)
       });
     },

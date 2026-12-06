@@ -1,9 +1,15 @@
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
-import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { dirname, extname, join, normalize, relative, resolve, sep } from 'node:path';
+import { mkdir, rm, readFile, readdir, stat } from 'node:fs/promises';
+import { existsSync, watch as fsWatch } from 'node:fs';
+import { join, normalize, relative, resolve, sep, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validate } from './schema.mjs';
+import {
+  openDatabase, createProjectDatabase, inTransaction,
+  getProjectDoc, getIndexDoc, getLevelDoc, getEdgesDoc, getNodeDoc, getContentFile,
+  putNode, deleteNode, putEdges, putLevel, deleteLevel, putProject, renameProject, projectStats
+} from './sqlite-docs.mjs';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const dataRoot = join(root, 'data');
@@ -29,6 +35,8 @@ const MIME = {
 };
 
 const NAME = /^[a-z0-9][a-z0-9-]*$/;
+// Уровни и узлы — ключи в БД, а не имена файлов: точка в id узла допустима (uninode.gui).
+const NAME_SAFE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const MAX_BODY = 4 * 1024 * 1024;
 
 /** Схемы читаются один раз: они часть проекта, а не данных. */
@@ -37,9 +45,13 @@ for (const name of ['node', 'edges', 'level', 'project']) {
   schemas[name] = JSON.parse(await readFile(join(root, 'shared', 'schema', `${name}.schema.json`), 'utf8'));
 }
 
-/** Тело проверяется по схеме до записи: битый файл на диск не попадёт. */
+/** Тело проверяется по схеме до записи: битое в БД не попадёт. */
+function schemaErrors(name, body) {
+  return validate(schemas[name], body);
+}
+
 function checkSchema(response, name, body) {
-  const errors = validate(schemas[name], body);
+  const errors = schemaErrors(name, body);
   if (errors.length === 0) return true;
   const shown = errors.slice(0, 5).join('; ');
   const rest = errors.length > 5 ? ` и ещё ${errors.length - 5}` : '';
@@ -50,6 +62,12 @@ function checkSchema(response, name, body) {
 function sendJson(response, status, payload) {
   response.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
   response.end(`${JSON.stringify(payload)}\n`);
+}
+
+/** Документ данных: прежняя форма, прежний no-cache. */
+function sendDoc(response, doc) {
+  response.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' });
+  response.end(`${JSON.stringify(doc, null, 2)}\n`);
 }
 
 function fail(response, status, message) {
@@ -69,89 +87,120 @@ async function readBody(request) {
   return JSON.parse(text);
 }
 
-/**
- * Запись через временный файл: сбой не оставит половину JSON.
- * Имя временного файла уникально, иначе два писателя перетирают друг друга;
- * на Windows переименование иногда упирается в занятый файл — повторяем.
- */
-async function writeJson(target, data) {
-  await mkdir(dirname(target), { recursive: true });
-  const temp = `${target}.${process.pid}.${Date.now().toString(36)}.tmp`;
-  await writeFile(temp, `${JSON.stringify(data, null, 2)}\n`, 'utf8');
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      await rename(temp, target);
-      return;
-    } catch (error) {
-      const retry = attempt < 2 && (error.code === 'EPERM' || error.code === 'EBUSY');
-      if (!retry) {
-        await rm(temp, { force: true });
-        throw error;
-      }
-      await new Promise((resolveWait) => setTimeout(resolveWait, 60 * (attempt + 1)));
-    }
-  }
-}
-
-/** Путь внутри data/. Имена проверяются, выход за каталог запрещён. */
-function dataPath(...segments) {
-  const path = normalize(join(dataRoot, ...segments));
-  if (path !== dataRoot && !path.startsWith(dataRoot + sep)) throw new Error('путь вне data/');
-  return path;
-}
-
-function levelDir(project, level) {
-  if (!NAME.test(project)) throw new Error(`недопустимый проект: ${project}`);
-  if (!NAME.test(level)) throw new Error(`недопустимый уровень: ${level}`);
-  return dataPath(project, 'levels', level);
-}
-
 function report(response, target, extra = {}) {
-  sendJson(response, 200, { ok: true, path: relative(root, target).replace(/\\/g, '/'), ...extra });
+  sendJson(response, 200, { ok: true, path: target.replace(/\\/g, '/'), ...extra });
 }
 
 const NODE_ROUTE = /^\/api\/projects\/([^/]+)\/levels\/([^/]+)\/nodes\/([^/]+)$/;
 const EDGES_ROUTE = /^\/api\/projects\/([^/]+)\/levels\/([^/]+)\/edges$/;
 const LEVEL_ROUTE = /^\/api\/projects\/([^/]+)\/levels\/([^/]+)$/;
 const LEVELS_ROUTE = /^\/api\/projects\/([^/]+)\/levels$/;
+const TRANSACTION_ROUTE = /^\/api\/projects\/([^/]+)\/transaction$/;
+const BACKUP_ROUTE = /^\/api\/projects\/([^/]+)\/backup$/;
 const INDEX_ROUTE = /^\/api\/projects\/([^/]+)\/index$/;
 const PROJECT_ROUTE = /^\/api\/projects\/([^/]+)$/;
 
-async function exists(path) {
+const DATA_DOC = /^\/data\/([^/]+)\/(project\.json|index\.json|levels\/([^/]+)\/(level\.json|edges\.json)|levels\/([^/]+)\/nodes\/([^/]+)\/(node\.json|content\/(.+)))$/;
+
+/**
+ * Файлы БД открыты один раз и живут до конца работы сервера.
+ * Чтение и запись идут через один и тот же дескриптор.
+ */
+const databases = new Map();
+
+function dbPath(project) {
+  if (!NAME.test(project)) throw new Error(`недопустимый проект: ${project}`);
+  return join(dataRoot, `${project}.db`);
+}
+
+function getDb(project) {
+  let db = databases.get(project);
+  if (!db) {
+    // node:sqlite создаёт файл при открытии — несуществующий проект не должен рождать пустую БД.
+    const target = dbPath(project);
+    if (!existsSync(target)) throw new Error(`файла БД нет: ${project}`);
+    db = openDatabase(target);
+    databases.set(project, db);
+  }
+  return db;
+}
+
+function hasDb(project) {
+  if (databases.has(project)) return true;
   try {
-    await stat(path);
+    getDb(project);
     return true;
-  } catch (error) {
-    if (error.code === 'ENOENT') return false;
-    throw error;
+  } catch {
+    return false;
   }
 }
 
-/** Список проектов: каталог считается проектом, только если в нём есть манифест. */
-async function listProjects() {
-  const entries = await readdir(dataRoot, { withFileTypes: true });
-  const projects = [];
+/** Чтение данных по старым адресам: документы собираются из БД на лету. */
+async function serveData(response, pathname) {
+  const match = pathname.match(DATA_DOC);
+  if (!match) {
+    fail(response, 404, 'не найдено');
+    return;
+  }
+  const [, project, doc, level1, kindLevel, level2, nodeId, kindNode, contentFile] = match;
+  // kindLevel — 'level.json' | 'edges.json', kindNode — 'node.json' | 'content/...'.
+  const kind = kindLevel ?? kindNode ?? doc;
+  if (!NAME.test(project)) {
+    fail(response, 400, `недопустимый проект: ${project}`);
+    return;
+  }
+  if (!hasDb(project)) {
+    fail(response, 404, `проекта ${project} нет`);
+    return;
+  }
+  const db = getDb(project);
+  const level = level1 ?? level2;
 
-  for (const entry of entries) {
-    if (!entry.isDirectory() || !NAME.test(entry.name)) continue;
-    const dir = join(dataRoot, entry.name);
-    try {
-      const project = JSON.parse(await readFile(join(dir, 'project.json'), 'utf8'));
-      const index = JSON.parse(await readFile(join(dir, 'index.json'), 'utf8'));
-      const levels = project.levels ?? [];
-      const root = levels.find((level) => level.id === project.rootLevel);
-      projects.push({
-        id: project.id ?? entry.name,
-        name: project.name ?? entry.name,
-        levels: levels.length,
-        nodes: index.nodes?.length ?? 0,
-        atoms: root?.atoms ?? 0
-      });
-    } catch {
-      // каталог без манифеста или с битым JSON — не проект
-    }
+  if (kind === 'project.json') return sendDoc(response, getProjectDoc(db));
+  if (kind === 'index.json') return sendDoc(response, getIndexDoc(db));
+
+  if (!NAME_SAFE.test(level) || !NAME_SAFE.test(nodeId)) {
+    fail(response, 400, 'недопустимый уровень или узел');
+    return;
+  }
+  if (kind === 'level.json') {
+    const doc = getLevelDoc(db, level);
+    if (!doc) return fail(response, 404, 'не найдено');
+    return sendDoc(response, doc);
+  }
+  if (kind === 'edges.json') {
+    const doc = getEdgesDoc(db, level);
+    if (!doc) return fail(response, 404, 'не найдено');
+    return sendDoc(response, doc);
+  }
+  if (kind === 'node.json') {
+    const doc = getNodeDoc(db, nodeId);
+    if (!doc) return fail(response, 404, 'не найдено');
+    return sendDoc(response, doc);
   }
 
+  // Содержимое узла: entry вида content/<файл>.
+  const file = getContentFile(db, nodeId, contentFile);
+  if (!file) return fail(response, 404, 'не найдено');
+  const ext = `.${contentFile.split('.').pop() ?? ''}`;
+  response.writeHead(200, { 'content-type': MIME[ext] ?? 'text/plain; charset=utf-8', 'cache-control': 'no-cache' });
+  response.end(file.content);
+}
+
+/** Список проектов: файлы .db в data/. */
+async function listProjects() {
+  const entries = await readdir(dataRoot, { withFileTypes: true }).catch(() => []);
+  const projects = [];
+  for (const entry of entries) {
+    if (!entry.isFile() || !entry.name.endsWith('.db')) continue;
+    const project = entry.name.slice(0, -'.db'.length);
+    if (!NAME.test(project)) continue;
+    try {
+      projects.push(projectStats(getDb(project)));
+    } catch {
+      // битый файл — не проект
+    }
+  }
   projects.sort((a, b) => a.name.localeCompare(b.name, 'ru'));
   return projects;
 }
@@ -163,8 +212,13 @@ async function createProject(response, body) {
   if (!NAME.test(id)) return fail(response, 400, 'id проекта: строчные латинские буквы, цифры и дефис');
   if (!name) return fail(response, 400, 'у проекта должно быть название');
 
-  const dir = dataPath(id);
-  if (await exists(dir)) return fail(response, 409, `проект ${id} уже есть`);
+  const target = dbPath(id);
+  try {
+    await stat(target);
+    return fail(response, 409, `проект ${id} уже есть`);
+  } catch {
+    // файла нет — создаём
+  }
 
   const levelId = 'l-root';
   const levelName = 'Уровень 1';
@@ -173,29 +227,82 @@ async function createProject(response, body) {
     id,
     name,
     rootLevel: levelId,
-    levels: [{ id: levelId, name: levelName, parent: null, atoms: 0 }]
+    levels: [{ id: levelId, name: levelName, parent: null, ownerNode: null, atoms: 0 }]
   };
   const level = { id: levelId, name: levelName, parent: null, ownerNode: null, nodes: [], camera: { x: 0, y: 0, k: 1 } };
   if (!checkSchema(response, 'project', project)) return;
   if (!checkSchema(response, 'level', level)) return;
 
-  const rootDir = join(dir, 'levels', levelId);
-  try {
-    await mkdir(join(rootDir, 'nodes'), { recursive: true });
-    await writeJson(join(dir, 'project.json'), project);
-    await writeJson(join(dir, 'index.json'), { nodes: [] });
-    await writeJson(join(rootDir, 'level.json'), level);
-    await writeJson(join(rootDir, 'edges.json'), { edges: [] });
-  } catch (error) {
-    // Каталог появился только что: недописанный проект не должен занимать имя.
-    await rm(dir, { recursive: true, force: true }).catch(() => {});
-    throw error;
+  // Дескриптор закрывается: файл откроется заново при первом обращении через getDb.
+  createProjectDatabase(target, project).close();
+  return sendJson(response, 201, { ok: true, project, path: relative(root, target).replace(/\\/g, '/') });
+}
+
+/** Одна операция транзакции. Все проверки схем сделаны до вызова. */
+function applyOperation(db, op) {
+  switch (op.op) {
+    case 'node':
+      return putNode(db, op.level, op.node);
+    case 'removeNode':
+      return deleteNode(db, op.level, op.node);
+    case 'edges':
+      return putEdges(db, op.level, op.edges);
+    case 'level':
+      return putLevel(db, op.level);
+    case 'removeLevel':
+      return deleteLevel(db, op.level);
+    case 'project':
+      return putProject(db, op.project);
+    default:
+      throw new Error(`неизвестная операция: ${op.op}`);
+  }
+}
+
+/** Набор операций одной транзакцией: свёртка и разворот группы. */
+async function handleTransaction(response, project, body) {
+  if (!Array.isArray(body.operations)) return fail(response, 400, 'ожидался объект { operations: [...] }');
+  if (body.operations.length === 0) return fail(response, 400, 'пустой список операций');
+
+  for (const op of body.operations) {
+    if (!op || typeof op !== 'object') return fail(response, 400, 'операция должна быть объектом');
+    if (op.op === 'node' && !checkSchema(response, 'node', op.node)) return;
+    if (op.op === 'level' && !checkSchema(response, 'level', op.level)) return;
+    if (op.op === 'edges') {
+      if (!Array.isArray(op.edges)) return fail(response, 400, 'edges: ожидался массив');
+      if (!checkSchema(response, 'edges', { edges: op.edges })) return;
+    }
+    if (op.op === 'project' && !checkSchema(response, 'project', op.project)) return;
   }
 
-  return sendJson(response, 201, { ok: true, project, path: relative(root, dir).replace(/\\/g, '/') });
+  try {
+    const db = getDb(project);
+    inTransaction(db, () => {
+      for (const op of body.operations) applyOperation(db, op);
+    });
+  } catch (error) {
+    return fail(response, 400, `транзакция отклонена: ${error.message}`);
+  }
+  return sendJson(response, 200, { ok: true, applied: body.operations.length });
+}
+
+/** Резервная копия работающего проекта: снимок файла БД. */
+async function handleBackup(response, project) {
+  if (!hasDb(project)) return fail(response, 404, `проекта ${project} нет`);
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  const dir = join(root, 'backups', project);
+  const target = join(dir, `${stamp}.db`);
+  await mkdir(dir, { recursive: true });
+  const { backup } = await import('node:sqlite');
+  await backup(getDb(project), target);
+  return report(response, relative(root, target), { project });
 }
 
 async function handleApi(request, response, pathname) {
+  if (pathname === '/api/dev-events') {
+    handleDevEvents(response);
+    return;
+  }
+
   if (pathname === '/api/ping') {
     sendJson(response, 200, { ok: true, writable: true, root: relative(root, dataRoot).replace(/\\/g, '/') });
     return;
@@ -207,22 +314,35 @@ async function handleApi(request, response, pathname) {
     return createProject(response, await readBody(request));
   }
 
-  let match = pathname.match(NODE_ROUTE);
+  let match = pathname.match(BACKUP_ROUTE);
+  if (match) {
+    if (request.method !== 'POST') return fail(response, 405, 'резервная копия: поддерживается POST');
+    return handleBackup(response, match[1]);
+  }
+
+  match = pathname.match(TRANSACTION_ROUTE);
+  if (match) {
+    if (request.method !== 'POST') return fail(response, 405, 'транзакция: поддерживается POST');
+    return handleTransaction(response, match[1], await readBody(request));
+  }
+
+  match = pathname.match(NODE_ROUTE);
   if (match) {
     const [, project, level, node] = match;
-    if (!NAME.test(node)) return fail(response, 400, `недопустимый узел: ${node}`);
-    const dir = join(levelDir(project, level), 'nodes', node);
+    if (!hasDb(project)) return fail(response, 404, `проекта ${project} нет`);
+    const db = getDb(project);
 
     if (request.method === 'PUT') {
       const body = await readBody(request);
       if (body.id !== node) return fail(response, 400, `id в теле (${body.id}) не совпадает с адресом (${node})`);
       if (!checkSchema(response, 'node', body)) return;
-      await writeJson(join(dir, 'node.json'), body);
-      return report(response, dir);
+      if (!getLevelDoc(db, level)) return fail(response, 404, `уровня ${level} нет`);
+      putNode(db, level, body);
+      return report(response, `data/${project}/levels/${level}/nodes/${node}/node.json`);
     }
     if (request.method === 'DELETE') {
-      await rm(dir, { recursive: true, force: true });
-      return report(response, dir, { deleted: true });
+      deleteNode(db, level, node);
+      return report(response, `data/${project}/levels/${level}/nodes/${node}/node.json`, { deleted: true });
     }
     return fail(response, 405, 'узел: поддерживаются PUT и DELETE');
   }
@@ -234,73 +354,27 @@ async function handleApi(request, response, pathname) {
     const body = await readBody(request);
     if (!Array.isArray(body.edges)) return fail(response, 400, 'ожидался объект { edges: [...] }');
     if (!checkSchema(response, 'edges', body)) return;
-    const target = join(levelDir(project, level), 'edges.json');
-    await writeJson(target, { edges: body.edges });
-    return report(response, target, { edges: body.edges.length });
+    putEdges(getDb(project), level, body.edges);
+    return report(response, `data/${project}/levels/${level}/edges.json`, { edges: body.edges.length });
   }
 
   match = pathname.match(LEVEL_ROUTE);
   if (match) {
     const [, project, level] = match;
+    if (!hasDb(project)) return fail(response, 404, `проекта ${project} нет`);
+    const db = getDb(project);
 
     if (request.method === 'DELETE') {
-      const dir = levelDir(project, level);
-      await rm(dir, { recursive: true, force: true });
-      return report(response, dir, { deleted: true });
+      deleteLevel(db, level);
+      return report(response, `data/${project}/levels/${level}/level.json`, { deleted: true });
     }
     if (request.method !== 'PUT') return fail(response, 405, 'уровень: поддерживаются PUT и DELETE');
 
     const body = await readBody(request);
     if (body.id !== level) return fail(response, 400, `id в теле (${body.id}) не совпадает с адресом (${level})`);
     if (!checkSchema(response, 'level', body)) return;
-    const target = join(levelDir(project, level), 'level.json');
-    await writeJson(target, body);
-    return report(response, target);
-  }
-
-  match = pathname.match(INDEX_ROUTE);
-  if (match) {
-    const [, project] = match;
-    if (request.method !== 'PUT') return fail(response, 405, 'индекс: поддерживается PUT');
-    if (!NAME.test(project)) return fail(response, 400, `недопустимый проект: ${project}`);
-    const body = await readBody(request);
-    if (!Array.isArray(body.nodes)) return fail(response, 400, 'ожидался объект { nodes: [...] }');
-    const target = dataPath(project, 'index.json');
-    await writeJson(target, body);
-    return report(response, target, { nodes: body.nodes.length });
-  }
-
-  match = pathname.match(PROJECT_ROUTE);
-  if (match) {
-    const [, project] = match;
-    if (!NAME.test(project)) return fail(response, 400, `недопустимый проект: ${project}`);
-    const dir = dataPath(project);
-    const manifestPath = join(dir, 'project.json');
-
-    if (request.method === 'DELETE') {
-      if (!(await exists(manifestPath))) return fail(response, 404, `проекта ${project} нет`);
-      await rm(dir, { recursive: true, force: true });
-      return sendJson(response, 200, { ok: true, deleted: true, path: relative(root, dir).replace(/\\/g, '/') });
-    }
-
-    if (request.method === 'PATCH') {
-      const body = await readBody(request);
-      const name = String(body.name ?? '').trim();
-      if (!name) return fail(response, 400, 'у проекта должно быть название');
-      const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
-      manifest.name = name;
-      if (!checkSchema(response, 'project', manifest)) return;
-      await writeJson(manifestPath, manifest);
-      return report(response, manifestPath, { name });
-    }
-
-    if (request.method !== 'PUT') return fail(response, 405, 'проект: поддерживаются PUT, PATCH и DELETE');
-    const body = await readBody(request);
-    if (body.id !== project) return fail(response, 400, `id в теле (${body.id}) не совпадает с адресом (${project})`);
-    if (!Array.isArray(body.levels)) return fail(response, 400, 'в манифесте нет списка уровней');
-    if (!checkSchema(response, 'project', body)) return;
-    await writeJson(manifestPath, body);
-    return report(response, manifestPath, { levels: body.levels.length });
+    putLevel(db, body);
+    return report(response, `data/${project}/levels/${level}/level.json`);
   }
 
   match = pathname.match(LEVELS_ROUTE);
@@ -311,12 +385,51 @@ async function handleApi(request, response, pathname) {
     if (!NAME.test(body.id ?? '')) return fail(response, 400, 'у уровня должен быть id вида l-name');
     if (!NAME.test(project)) return fail(response, 400, `недопустимый проект: ${project}`);
     if (!checkSchema(response, 'level', body)) return;
+    putLevel(getDb(project), body);
+    return report(response, `data/${project}/levels/${body.id}/level.json`);
+  }
 
-    const dir = levelDir(project, body.id);
-    await mkdir(join(dir, 'nodes'), { recursive: true });
-    await writeJson(join(dir, 'level.json'), body);
-    await writeJson(join(dir, 'edges.json'), { edges: [] });
-    return report(response, dir);
+  match = pathname.match(INDEX_ROUTE);
+  if (match) {
+    const [, project] = match;
+    if (request.method !== 'PUT') return fail(response, 405, 'индекс: поддерживается PUT');
+    // Индекс выводится из БД (level_nodes + nodes), отдельного файла больше нет.
+    // Запрос принимается и подтверждается, чтобы очередь клиента не менялась.
+    const body = await readBody(request);
+    if (!Array.isArray(body.nodes)) return fail(response, 400, 'ожидался объект { nodes: [...] }');
+    if (!NAME.test(project)) return fail(response, 400, `недопустимый проект: ${project}`);
+    return report(response, `data/${project}/index.json`, { nodes: body.nodes.length });
+  }
+
+  match = pathname.match(PROJECT_ROUTE);
+  if (match) {
+    const [, project] = match;
+    if (!NAME.test(project)) return fail(response, 400, `недопустимый проект: ${project}`);
+    if (!hasDb(project)) return fail(response, 404, `проекта ${project} нет`);
+    const db = getDb(project);
+
+    if (request.method === 'DELETE') {
+      db.close();
+      databases.delete(project);
+      await rm(dbPath(project), { force: true });
+      return sendJson(response, 200, { ok: true, deleted: true, path: `data/${project}.db` });
+    }
+
+    if (request.method === 'PATCH') {
+      const body = await readBody(request);
+      const name = String(body.name ?? '').trim();
+      if (!name) return fail(response, 400, 'у проекта должно быть название');
+      renameProject(db, name);
+      return report(response, `data/${project}.db`, { name });
+    }
+
+    if (request.method !== 'PUT') return fail(response, 405, 'проект: поддерживаются PUT, PATCH и DELETE');
+    const body = await readBody(request);
+    if (body.id !== project) return fail(response, 400, `id в теле (${body.id}) не совпадает с адресом (${project})`);
+    if (!Array.isArray(body.levels)) return fail(response, 400, 'в манифесте нет списка уровней');
+    if (!checkSchema(response, 'project', body)) return;
+    putProject(db, body);
+    return report(response, `data/${project}.db`, { levels: body.levels.length });
   }
 
   return fail(response, 404, `неизвестный маршрут API: ${pathname}`);
@@ -332,7 +445,12 @@ async function handle(request, response) {
       return;
     }
 
-    if (pathname.startsWith('/.cache')) {
+    if (pathname.startsWith('/data/')) {
+      await serveData(response, pathname);
+      return;
+    }
+
+    if (pathname.startsWith('/.cache') || pathname.startsWith('/backups')) {
       response.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' });
       response.end('служебный каталог закрыт');
       return;
@@ -340,7 +458,10 @@ async function handle(request, response) {
 
     if (pathname.endsWith('/')) pathname += 'index.html';
 
-    const filePath = normalize(join(root, pathname));
+    // Интерфейс v1 отдаётся из сборки v1/dist (vite build); остальное — из корня проекта.
+    const filePath = pathname === '/v1' || pathname.startsWith('/v1/')
+      ? normalize(join(root, 'v1', 'dist', pathname.slice(4) || '/'))
+      : normalize(join(root, pathname));
     if (filePath !== root && !filePath.startsWith(root + sep)) {
       response.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' });
       response.end('за пределы каталога нельзя');
@@ -395,6 +516,35 @@ function listenOn(candidate) {
   });
 }
 
+/** Автообновление окна разработки: после пересборки v1/dist подписчики
+ *  перезагружают страницу. Подписчик в HTML подшивает vite-плагин в dev-сборке. */
+const reloadClients = new Set();
+let reloadTimer = null;
+
+function handleDevEvents(response) {
+  response.writeHead(200, {
+    'content-type': 'text/event-stream',
+    'cache-control': 'no-cache',
+    connection: 'keep-alive'
+  });
+  response.write('retry: 2000\n\n');
+  reloadClients.add(response);
+  response.on('close', () => reloadClients.delete(response));
+}
+
+function watchDist() {
+  try {
+    fsWatch(join(root, 'v1', 'dist'), { recursive: true }, () => {
+      clearTimeout(reloadTimer);
+      reloadTimer = setTimeout(() => {
+        for (const response of reloadClients) response.write('event: reload\ndata: v1/dist\n\n');
+      }, 120);
+    });
+  } catch {
+    // v1/dist ещё не собрана — наблюдать нечего, подписчики просто не получат событий
+  }
+}
+
 function openWindow(url) {
   const child = spawn(process.execPath, [join(root, 'tools', 'open.mjs'), url], { detached: true, stdio: 'ignore' });
   child.unref();
@@ -419,6 +569,7 @@ for (let step = 0; step < PORT_TRIES; step += 1) {
   const candidate = port + step;
   const server = await listenOn(candidate);
   if (server) {
+    watchDist();
     announce(candidate, false);
     break;
   }

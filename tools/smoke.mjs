@@ -15,7 +15,10 @@ const CHROME = process.env.CHROME_PATH ?? 'C:/Program Files/Google/Chrome/Applic
 const DATA = fileURLToPath(new URL('../data/', import.meta.url));
 const TEST_PROJECT = 'tmp-project';
 
-await rm(join(DATA, TEST_PROJECT), { recursive: true, force: true });
+// Проект живёт одним файлом БД: прошлая копия снимается до прогона.
+// Сервер держит файл открытым — снимаем через его API.
+await fetch(`${BASE}/api/projects/${TEST_PROJECT}`, { method: 'DELETE' }).catch(() => {});
+await rm(join(DATA, `${TEST_PROJECT}.db`), { force: true });
 
 const profile = await mkdtemp(join(tmpdir(), 'uninode-smoke-'));
 const chrome = spawn(
@@ -353,15 +356,15 @@ try {
     `![...document.querySelectorAll('#projects .card b')].some(b => b.textContent === 'Проект переименован')`,
     'удаление проекта'
   );
-  const gone = await stat(join(DATA, TEST_PROJECT)).then(() => false).catch(() => true);
-  check('проект удалён с диска', gone, 'каталога нет');
+  const gone = await stat(join(DATA, `${TEST_PROJECT}.db`)).then(() => false).catch(() => true);
+  check('проект удалён с диска', gone, 'файла БД нет');
 
   check('без ошибок в консоли', consoleErrors.length === 0, consoleErrors.join(' | ') || '0');
 } finally {
   socket.close();
   chrome.kill();
   await rm(profile, { recursive: true, force: true }).catch(() => {});
-  await rm(join(DATA, TEST_PROJECT), { recursive: true, force: true }).catch(() => {});
+  await rm(join(DATA, `${TEST_PROJECT}.db`), { force: true }).catch(() => {});
 }
 
 const failed = checks.filter((item) => !item.ok).length;

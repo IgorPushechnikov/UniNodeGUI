@@ -5,3 +5,12 @@
 Thumbs.db
 desktop.ini
 .DS_Store
+
+# резервные копии БД — производные данные
+backups/
+# БД проектов — истина в БД, в git хранится JSON-снимок data/<проект>/
+data/*.db
+
+# сборка и зависимости
+node_modules/
+v1/dist/

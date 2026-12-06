@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://uninode.local/schema/presets.schema.json",
+  "title": "Каталог пресетов",
+  "description": "Справочник заготовок узлов (ADR-0006): иконка, цвет, поведение и число портов. Группы и границы в каталоге нет — они создаются операциями свёртки и границами уровня.",
+  "type": "object",
+  "required": ["format", "presets"],
+  "additionalProperties": false,
+  "properties": {
+    "format": { "const": "uninode-presets/1.0" },
+    "presets": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/preset" }
+    }
+  },
+  "$defs": {
+    "preset": {
+      "type": "object",
+      "required": ["id", "title", "description", "icon", "color", "effect", "ports"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+        "title": { "type": "string", "minLength": 1 },
+        "description": { "type": "string", "minLength": 1 },
+        "icon": { "type": "string", "minLength": 1 },
+        "color": { "type": "string", "minLength": 1 },
+        "effect": { "enum": ["pure", "read", "write", "ext"] },
+        "ports": {
+          "type": "object",
+          "required": ["in", "out"],
+          "additionalProperties": false,
+          "properties": {
+            "in": { "type": "integer", "minimum": 0 },
+            "out": { "type": "integer", "minimum": 0 }
+          }
+        }
+      }
+    }
+  }
+}
