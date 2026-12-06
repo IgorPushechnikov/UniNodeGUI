@@ -1,6 +1,17 @@
-import { findBoundary } from '../facade/index.js';
+import { findBoundary } from '../facade/index.ts';
+import type { Edge, Level, Node, PortType } from '../types/domain.ts';
 
-function issue(code, severity, message, extra = {}) {
+export type IssueSeverity = 'error' | 'warn';
+
+/** Замечание валидатора: код, строгость, текст и адрес (узел, связь, уровень). */
+export interface Issue {
+  code: string;
+  severity: IssueSeverity;
+  message: string;
+  [key: string]: unknown;
+}
+
+function issue(code: string, severity: IssueSeverity, message: string, extra: Record<string, unknown> = {}): Issue {
   return { code, severity, message, ...extra };
 }
 
@@ -8,11 +19,11 @@ function issue(code, severity, message, extra = {}) {
  * Совместимость типов на связи. `any` подходит ко всему,
  * остальные типы должны совпадать: молчаливое приведение здесь дороже ошибки.
  */
-export function typesCompatible(source, target) {
+export function typesCompatible(source: PortType, target: PortType): boolean {
   return source === 'any' || target === 'any' || source === target;
 }
 
-function checkBoundaries(level, nodes, issues) {
+function checkBoundaries(level: Level, nodes: Node[], issues: Issue[]): void {
   const inNode = findBoundary(nodes, 'in');
   const outNode = findBoundary(nodes, 'out');
 
@@ -33,9 +44,9 @@ function checkBoundaries(level, nodes, issues) {
   }
 }
 
-function checkEdges(nodes, edges, issues) {
+function checkEdges(nodes: Node[], edges: Edge[], issues: Issue[]): void {
   const byId = new Map(nodes.map((node) => [node.id, node]));
-  const seen = new Set();
+  const seen = new Set<string>();
 
   for (const edge of edges) {
     if (seen.has(edge.id)) {
@@ -84,9 +95,9 @@ function checkEdges(nodes, edges, issues) {
  * На входной порт приходит ровно одна связь. Несколько потоков
  * сводятся узлом объединения (merge), как Merge в Fusion.
  */
-function checkFanIn(nodes, edges, issues) {
+function checkFanIn(nodes: Node[], edges: Edge[], issues: Issue[]): void {
   const byId = new Map(nodes.map((node) => [node.id, node]));
-  const incoming = new Map();
+  const incoming = new Map<string, Edge[]>();
 
   for (const edge of edges) {
     const key = `${edge.to.node}::${edge.to.port}`;
@@ -95,22 +106,24 @@ function checkFanIn(nodes, edges, issues) {
     else incoming.set(key, [edge]);
   }
 
-  for (const [key, list] of incoming) {
+  for (const list of incoming.values()) {
     if (list.length < 2) continue;
-    const node = byId.get(list[0].to.node);
-    const port = node?.contract.in.find((item) => item.id === list[0].to.port);
+    const first = list[0];
+    if (!first) continue;
+    const node = byId.get(first.to.node);
+    const port = node?.contract.in.find((item) => item.id === first.to.port);
     issues.push(
       issue(
         'edge.fanIn',
         'error',
-        `На вход «${port?.name ?? list[0].to.port}» узла «${node?.title ?? list[0].to.node}» приходит связей: ${list.length}. Сведите их узлом объединения (merge)`,
-        { node: list[0].to.node, port: list[0].to.port, edges: list.map((edge) => edge.id) }
+        `На вход «${port?.name ?? first.to.port}» узла «${node?.title ?? first.to.node}» приходит связей: ${list.length}. Сведите их узлом объединения (merge)`,
+        { node: first.to.node, port: first.to.port, edges: list.map((edge) => edge.id) }
       )
     );
   }
 }
 
-function checkGroups(nodes, levelIds, issues) {
+function checkGroups(nodes: Node[], levelIds: Set<string>, issues: Issue[]): void {
   for (const node of nodes) {
     const isGroup = node.preset === 'group';
     if (isGroup && !node.childLevel) {
@@ -128,10 +141,14 @@ function checkGroups(nodes, levelIds, issues) {
   }
 }
 
+export interface ValidateLevelOptions {
+  levelIds?: Set<string>;
+}
+
 /** Проверка структуры уровня: узлы, границы, связи, группы. */
-export function validateLevel(level, nodes, edges, options = {}) {
-  const issues = [];
-  const levelIds = options.levelIds ?? new Set();
+export function validateLevel(level: Level, nodes: Node[], edges: Edge[], options: ValidateLevelOptions = {}): Issue[] {
+  const issues: Issue[] = [];
+  const levelIds = options.levelIds ?? new Set<string>();
 
   const declared = new Set(level.nodes);
   for (const id of declared) {

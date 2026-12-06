@@ -1,12 +1,15 @@
-function issue(code, severity, message, extra = {}) {
+import type { Issue, IssueSeverity } from './level.ts';
+import type { Project } from '../types/domain.ts';
+
+function issue(code: string, severity: IssueSeverity, message: string, extra: Record<string, unknown> = {}): Issue {
   return { code, severity, message, ...extra };
 }
 
 /** Проверка манифеста проекта: идентификаторы, родители, циклы. */
-export function validateProject(project) {
-  const issues = [];
-  const ids = new Set();
-  const roots = [];
+export function validateProject(project: Project): Issue[] {
+  const issues: Issue[] = [];
+  const ids = new Set<string>();
+  const roots: string[] = [];
 
   for (const level of project.levels) {
     if (ids.has(level.id)) {

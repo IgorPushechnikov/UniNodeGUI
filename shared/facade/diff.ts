@@ -1,14 +1,31 @@
-import { SIDES } from './ports.js';
+import { SIDES, type Side } from './ports.ts';
+import type { Contract, PortType } from '../types/domain.ts';
+
+export type DiffKind = 'added' | 'renamed' | 'widened' | 'removed' | 'narrowed' | 'retyped';
+
+export interface DiffEntry {
+  side: Side;
+  id: string;
+  kind: DiffKind;
+  name: string;
+  was?: string;
+  type?: PortType;
+}
+
+export interface ContractDiff {
+  entries: DiffEntry[];
+  severity: 'ok' | 'stale' | 'broken';
+}
 
 /** Смена типа: сужение ломает связи, расширение до any — только предупреждение. */
-function classifyTypeChange(declaredType, derivedType) {
+function classifyTypeChange(declaredType: PortType, derivedType: PortType): DiffKind | null {
   if (declaredType === derivedType) return null;
   if (declaredType === 'any') return 'narrowed';
   if (derivedType === 'any') return 'widened';
   return 'retyped';
 }
 
-const SEVERITY = {
+const SEVERITY: Record<DiffKind, 'stale' | 'broken'> = {
   added: 'stale',
   renamed: 'stale',
   widened: 'stale',
@@ -21,8 +38,8 @@ const SEVERITY = {
  * Расхождение объявленного контракта группы с тем, что выведено из уровня.
  * `declared` — контракт группового узла, `derived` — порты граничных узлов.
  */
-export function diffContract(declared, derived) {
-  const entries = [];
+export function diffContract(declared?: Contract | null, derived?: Contract | null): ContractDiff {
+  const entries: DiffEntry[] = [];
   for (const side of SIDES) {
     const declaredPorts = new Map((declared?.[side] ?? []).map((port) => [port.id, port]));
     const derivedPorts = new Map((derived?.[side] ?? []).map((port) => [port.id, port]));
@@ -48,7 +65,7 @@ export function diffContract(declared, derived) {
     }
   }
 
-  let severity = 'ok';
+  let severity: ContractDiff['severity'] = 'ok';
   for (const entry of entries) {
     if (SEVERITY[entry.kind] === 'broken') {
       severity = 'broken';

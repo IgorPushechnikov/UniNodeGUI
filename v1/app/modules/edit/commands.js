@@ -1,4 +1,4 @@
-import { validateLevel } from '@shared/validation/index.js';
+import { validateLevel } from '@shared/validation/index';
 import { blankNode } from './presets.js';
 
 /**

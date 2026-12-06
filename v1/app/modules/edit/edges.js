@@ -1,7 +1,7 @@
 import { svgEl } from '../../lib/dom.js';
 import { edgePath } from '../scene/edges.js';
 import { portSlots } from '../scene/geometry.js';
-import { typesCompatible } from '@shared/validation/index.js';
+import { typesCompatible } from '@shared/validation/index';
 
 /**
  * Связи: протяжка от порта к порту и проверки до записи.

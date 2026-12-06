@@ -1,7 +1,7 @@
 import { clear, fmt, htmlEl } from '../lib/dom.js';
 import { loadText } from '../boot/load.js';
 import { paths } from '../boot/paths.js';
-import { syncContract } from '@shared/facade/index.js';
+import { syncContract } from '@shared/facade/index';
 
 const KIND_LABEL = {
   added: 'добавлен',

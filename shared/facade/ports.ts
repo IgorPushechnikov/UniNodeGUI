@@ -1,12 +1,14 @@
-/** Стороны контракта. Порядок важен для стабильного вывода. */
-export const SIDES = ['in', 'out'];
+import type { Contract, Node, Port } from '../types/domain.ts';
 
-function clonePort(port) {
+export const SIDES = ['in', 'out'] as const;
+export type Side = (typeof SIDES)[number];
+
+function clonePort(port: Port): Port {
   return { id: port.id, name: port.name, type: port.type };
 }
 
 /** Граничный узел уровня: 'in' отдаёт данные внутрь, 'out' принимает результат. */
-export function findBoundary(nodes, side) {
+export function findBoundary(nodes: Node[], side: Side): Node | null {
   for (const node of nodes) {
     if (node.preset === 'boundary' && node.boundary === side) return node;
   }
@@ -17,7 +19,7 @@ export function findBoundary(nodes, side) {
  * Порты фасада уровня, выведенные из граничных узлов.
  * Вход фасада — это выходы узла «вход»; выход фасада — входы узла «выход».
  */
-export function derivePorts(nodes) {
+export function derivePorts(nodes: Node[]): Contract {
   const inNode = findBoundary(nodes, 'in');
   const outNode = findBoundary(nodes, 'out');
   return {

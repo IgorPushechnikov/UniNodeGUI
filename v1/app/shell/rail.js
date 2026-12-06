@@ -1,7 +1,7 @@
 import { clear, fmt, htmlEl } from '../lib/dom.js';
-import { childrenOf, findLevel } from '@shared/graph/index.js';
+import { childrenOf, findLevel } from '@shared/graph/index';
 import { searchNodes } from '../modules/search/search.js';
-import { PRESETS } from '../modules/edit/presets.js';
+import { loadPresets, presetsList } from '../modules/edit/presets.js';
 
 /** Левая панель: каталог уровня, дерево проекта, закладки, поиск. */
 export function createRail({ tabsEl, bodyEl, searchEl, store, actions }) {
@@ -9,6 +9,9 @@ export function createRail({ tabsEl, bodyEl, searchEl, store, actions }) {
     tab.addEventListener('click', () => store.set({ railTab: tab.dataset.tab }));
   }
   searchEl.addEventListener('input', () => store.set({ search: searchEl.value }));
+
+  // Каталог грузится один раз; когда придёт — перерисовать плитки.
+  loadPresets().then(() => render()).catch((error) => console.error(`каталог пресетов: ${error.message}`));
 
   function section(title) {
     return htmlEl('div', { class: 'grouplbl' }, title);
@@ -33,7 +36,7 @@ export function createRail({ tabsEl, bodyEl, searchEl, store, actions }) {
 
     bodyEl.append(section('Добавить узел'));
     const row = htmlEl('div', { class: 'preset-row' });
-    for (const preset of PRESETS) {
+    for (const preset of presetsList()) {
       const chip = htmlEl(
         'button',
         { class: 'preset', type: 'button', title: `Добавить: ${preset.title}. Или перетащите на сцену.` },

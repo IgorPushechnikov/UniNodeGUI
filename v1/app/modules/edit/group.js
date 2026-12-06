@@ -1,4 +1,4 @@
-import { validateLevel } from '@shared/validation/index.js';
+import { validateLevel } from '@shared/validation/index';
 import { loadLevel } from '../../boot/load.js';
 
 /**
@@ -226,23 +226,28 @@ export function createGrouping({ store, saver, history, onCommit }) {
       selectedIds: [groupId]
     };
 
-    // Узел группы пишется отдельно: при отмене его файл удаляется.
-    const writeParent = (next, direction) => {
-      if (direction === 'redo') {
-        saver.createLevel(projectId, childLevel);
-        for (const node of childNodes) saver.node(projectId, childLevelId, node);
-        saver.edges(projectId, childLevelId, childEdges);
-        for (const id of ids) saver.removeNode(projectId, levelId, id);
-        saver.node(projectId, levelId, groupNode);
-      } else {
-        saver.removeNode(projectId, levelId, groupId);
-        saver.removeLevel(projectId, childLevelId);
-        for (const node of picked) saver.node(projectId, levelId, node);
-      }
-      saver.edges(projectId, levelId, next.edges);
-      saver.level(projectId, levelId, next.level);
-      saver.project(projectId, next.project);
-      saver.index(projectId, next.index);
+    // Свёртка уходит одной транзакцией: операции применяются на сервере
+    // в порядке списка, либо целиком, либо никак.
+    const writeParent = (snap, direction) => {
+      const ops = direction === 'redo'
+        ? [
+            { op: 'level', level: childLevel },
+            ...childNodes.map((node) => ({ op: 'node', level: childLevelId, node })),
+            { op: 'edges', level: childLevelId, edges: childEdges },
+            ...ids.map((id) => ({ op: 'removeNode', level: levelId, node: id })),
+            { op: 'node', level: levelId, node: groupNode }
+          ]
+        : [
+            { op: 'removeNode', level: levelId, node: groupId },
+            { op: 'removeLevel', level: childLevelId },
+            ...picked.map((node) => ({ op: 'node', level: levelId, node }))
+          ];
+      ops.push(
+        { op: 'edges', level: levelId, edges: snap.edges },
+        { op: 'level', level: snap.level },
+        { op: 'project', project: snap.project }
+      );
+      saver.transaction(projectId, ops);
     };
 
     apply(after);
@@ -374,21 +379,25 @@ export function createGrouping({ store, saver, history, onCommit }) {
     };
 
     const writeExpand = (snap, direction) => {
-      if (direction === 'redo') {
-        for (const node of placed) saver.node(projectId, levelId, node);
-        saver.removeNode(projectId, levelId, groupId);
-        saver.removeLevel(projectId, childId);
-      } else {
-        for (const node of placed) saver.removeNode(projectId, levelId, node.id);
-        saver.node(projectId, levelId, group);
-        saver.createLevel(projectId, child.level);
-        for (const node of child.nodes) saver.node(projectId, childId, node);
-        saver.edges(projectId, childId, child.edges);
-      }
-      saver.edges(projectId, levelId, snap.edges);
-      saver.level(projectId, levelId, snap.level);
-      saver.project(projectId, snap.project);
-      saver.index(projectId, snap.index);
+      const ops = direction === 'redo'
+        ? [
+            ...placed.map((node) => ({ op: 'node', level: levelId, node })),
+            { op: 'removeNode', level: levelId, node: groupId },
+            { op: 'removeLevel', level: childId }
+          ]
+        : [
+            { op: 'level', level: child.level },
+            ...child.nodes.map((node) => ({ op: 'node', level: childId, node })),
+            { op: 'edges', level: childId, edges: child.edges },
+            ...placed.map((node) => ({ op: 'removeNode', level: levelId, node: node.id })),
+            { op: 'node', level: levelId, node: group }
+          ];
+      ops.push(
+        { op: 'edges', level: levelId, edges: snap.edges },
+        { op: 'level', level: snap.level },
+        { op: 'project', project: snap.project }
+      );
+      saver.transaction(projectId, ops);
     };
 
     apply(after);

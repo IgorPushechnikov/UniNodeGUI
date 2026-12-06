@@ -1,5 +1,5 @@
 import { clear, fmt, htmlEl } from '../../lib/dom.js';
-import { pathToLevel } from '@shared/graph/index.js';
+import { pathToLevel } from '@shared/graph/index';
 
 /** Хлебные крошки: путь от корня до текущего уровня. */
 export function renderCrumbs(container, levels, currentId, onNavigate) {
