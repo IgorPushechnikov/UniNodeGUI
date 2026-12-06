@@ -114,7 +114,14 @@ async function evaluate(expression) {
 async function waitFor(expression, label, timeout = 8000) {
   const started = Date.now();
   while (Date.now() - started < timeout) {
-    if (await evaluate(expression)) return true;
+    // Страница после навигации ещё не готова: выражение может бросить на null.
+    let value = false;
+    try {
+      value = await evaluate(expression);
+    } catch {
+      // ждём дальше
+    }
+    if (value) return true;
     await sleep(120);
   }
   const seen = await evaluate(
@@ -206,6 +213,39 @@ try {
   await waitFor(`document.querySelectorAll('.diff-row.removed').length === 1`, 'расхождение контракта');
   const brokenDiff = await evaluate(`document.querySelector('.diff-row.removed')?.textContent ?? ''`);
   check('нарушенный контракт виден', brokenDiff.includes('устаревший вход'), brokenDiff.trim());
+
+  // ── задания (ADR-0009): редактор статуса в инспекторе, бейдж, сохранение ──
+  await evaluate(`history.pushState({}, '', '?project=warehouse&level=l-accept-1'); dispatchEvent(new PopStateEvent('popstate'))`);
+  await waitFor(`document.querySelector('[data-id="l-accept-1-n3"]')`, 'узел-файл «Разделить партию»');
+  await evaluate(`document.querySelector('[data-id="l-accept-1-n3"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))`);
+  await waitFor(`document.getElementById('inspector-title').textContent === 'Разделить партию'`, 'инспектор узла-файла');
+  await evaluate(`[...document.querySelectorAll('.inspector-tab')].find(b => b.dataset.tab === 'properties').click()`);
+  await evaluate(`(() => {
+    const select = document.querySelector('#inspector-body .task-edit select');
+    if (!select) throw new Error('нет редактора задания');
+    select.value = 'active';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await waitFor(`document.querySelector('[data-id="l-accept-1-n3"]').classList.contains('tk-active')`, 'класс статуса на узле');
+  const badge = await evaluate(`document.querySelector('[data-id="l-accept-1-n3"] .tbadge')?.textContent ?? ''`);
+  check('статус: бейдж и класс', badge === '◐', badge || 'бейджа нет');
+
+  await send('Page.navigate', { url: `${BASE}/v1/index.html?project=warehouse&level=l-accept-1` });
+  await waitFor(`document.querySelector('[data-id="l-accept-1-n3"]').classList.contains('tk-active')`, 'статус после перезагрузки');
+  check('статус переживает перезагрузку', true, 'l-accept-1-n3');
+
+  // ── запуск узла-файла: кнопка в инспекторе, подсветка и результат ──
+  await evaluate(`document.querySelector('[data-id="l-accept-1-n3"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))`);
+  await waitFor(`document.getElementById('inspector-title').textContent === 'Разделить партию'`, 'выбор узла после перезагрузки');
+  await evaluate(`[...document.querySelectorAll('.inspector-tab')].find(b => b.dataset.tab === 'content').click()`);
+  await waitFor(`document.querySelector('#inspector-body .btn-run')`, 'кнопка запуска');
+  await evaluate(`document.querySelector('#inspector-body .btn-run').click()`);
+  await waitFor(
+    `document.querySelector('[data-id="l-accept-1-n3"]').classList.contains('ran') && document.querySelector('[data-id="l-accept-1-n3"] .nvalue')`,
+    'подсветка запуска и чип результата'
+  );
+  const runLog = await evaluate(`document.getElementById('protocol-body').textContent`);
+  check('запуск: подсветка и результат в протоколе', runLog.includes('run.result'), 'run.result');
 
   await evaluate(`history.pushState({}, '', '?project=warehouse&level=l-accept-1'); dispatchEvent(new PopStateEvent('popstate'))`);
   await waitFor(`document.querySelector('#crumbs .crumb.last')?.title === 'l-accept-1'`, 'уровень процесса');

@@ -2,6 +2,7 @@ import { clear, fmt, htmlEl } from '../lib/dom.ts';
 import { childrenOf, findLevel } from '@shared/graph/index';
 import { searchNodes } from '../modules/search/search.ts';
 import { loadPresets, presetsList } from '../modules/edit/presets.ts';
+import { TASK_GLYPH, TASK_LABEL, TASK_STATUSES } from '../modules/task/task.ts';
 import type { AppState, Store } from '../state.ts';
 import type { SearchHit } from '../modules/search/search.ts';
 
@@ -215,7 +216,18 @@ export function createRail({ tabsEl, bodyEl, searchEl, store, actions }: RailOpt
   }
 
   function renderSearch(state: AppState): void {
-    const hits = searchNodes(state.index, state.project, state.search);
+    const hits = searchNodes(state.index, state.project, state.search, state.taskFilter);
+    // Фильтр по статусу задания живёт в панели поиска и виден всегда, где поиск.
+    const filter = htmlEl('select', { class: 'edit tkfilter' }) as HTMLSelectElement;
+    const values: readonly ('' | (typeof TASK_STATUSES)[number])[] = ['', ...TASK_STATUSES];
+    for (const option of values) {
+      const item = htmlEl('option', { value: option }, option === '' ? 'все статусы' : `${TASK_GLYPH[option]} ${TASK_LABEL[option]}`);
+      if (option === state.taskFilter) (item as HTMLOptionElement).selected = true;
+      filter.append(item);
+    }
+    filter.addEventListener('change', () => store.set({ taskFilter: filter.value }));
+    bodyEl.append(filter);
+
     bodyEl.append(section(`Найдено: ${hits.length}`));
     if (hits.length === 0) {
       bodyEl.append(htmlEl('div', { class: 'empty' }, 'Ничего не найдено.'));
@@ -226,7 +238,11 @@ export function createRail({ tabsEl, bodyEl, searchEl, store, actions }: RailOpt
         'button',
         { class: 'hit', type: 'button' },
         htmlEl('div', { class: 'hn' }, hit.title),
-        htmlEl('div', { class: 'hp' }, `${hit.levelName} · ${hit.preset}`)
+        htmlEl(
+          'div',
+          { class: 'hp' },
+          `${hit.levelName} · ${hit.preset}${hit.task ? ` · ${TASK_GLYPH[hit.task]} ${TASK_LABEL[hit.task]}` : ''}`
+        )
       );
       button.addEventListener('click', () => actions.openHit(hit));
       bodyEl.append(button);
@@ -240,7 +256,7 @@ export function createRail({ tabsEl, bodyEl, searchEl, store, actions }: RailOpt
     }
     clear(bodyEl);
     if (!state.project) return;
-    if (state.search.trim()) renderSearch(state);
+    if (state.search.trim() || state.taskFilter) renderSearch(state);
     else if (state.railTab === 'structure') renderStructure(state);
     else if (state.railTab === 'bookmarks') renderBookmarks(state);
     else renderCatalog(state);

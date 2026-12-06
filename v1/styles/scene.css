@@ -281,6 +281,46 @@
   fill: var(--blue);
 }
 
+/* ── задания (ADR-0009): бейдж статуса, подсветка запуска, результат ── */
+
+.tbadge {
+  font-size: 10px;
+  font-family: var(--mono);
+}
+
+.tk-todo .tbadge {
+  fill: var(--faint);
+}
+
+.tk-active .tbadge {
+  fill: var(--amber);
+}
+
+.tk-done .tbadge {
+  fill: var(--ok);
+}
+
+.tk-blocked .tbadge {
+  fill: var(--red);
+}
+
+.node.ran .nbg {
+  stroke: var(--acc);
+  stroke-opacity: 1;
+  stroke-width: 1.6;
+}
+
+.edge.e-ran {
+  stroke: var(--acc);
+  stroke-opacity: 1;
+}
+
+.nvalue {
+  fill: var(--ok);
+  font-size: 9px;
+  font-family: var(--mono);
+}
+
 /* ── поверх сцены ───────────────────────────────── */
 .emptylevel {
   position: absolute;
