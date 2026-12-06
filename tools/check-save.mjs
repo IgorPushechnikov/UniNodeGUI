@@ -1,4 +1,4 @@
-import { createSaver } from '../v1/app/boot/save.js';
+import { createSaver } from '../v1/app/boot/save.ts';
 
 /**
  * Самопроверка очереди записи: без сервера, на подставном fetch.
