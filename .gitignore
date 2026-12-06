@@ -14,3 +14,4 @@ data/*.db
 # сборка и зависимости
 node_modules/
 v1/dist/
+settings.json

@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Пользовательские настройки ПОТОК (settings.json)",
+  "description": "Машинно-локальное состояние вида: настройки панелей, закладки уровней, открытые вкладки по проектам. Живёт в корне рабочей области, в git не попадает (ADR-0008).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["preferences", "bookmarks", "openTabs"],
+  "properties": {
+    "preferences": {
+      "type": "object",
+      "description": "Настройки вида; границы размеров держит клиент (splitter).",
+      "additionalProperties": false,
+      "required": ["grid", "minimap", "hints", "protocol", "railWidth", "inspectorWidth", "protocolHeight"],
+      "properties": {
+        "grid": { "type": "boolean", "description": "Показывать сетку сцены." },
+        "minimap": { "type": "boolean", "description": "Показывать миникарту." },
+        "hints": { "type": "boolean", "description": "Показывать подсказку управления." },
+        "protocol": { "type": "boolean", "description": "Показывать панель протокола." },
+        "railWidth": { "type": "integer", "minimum": 180, "description": "Ширина каталога, px." },
+        "inspectorWidth": { "type": "integer", "minimum": 220, "description": "Ширина инспектора, px." },
+        "protocolHeight": { "type": "integer", "minimum": 60, "description": "Высота протокола, px." }
+      }
+    },
+    "bookmarks": {
+      "type": "array",
+      "description": "Отмеченные уровни (идентификаторы) — глобальный список.",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "openTabs": {
+      "type": "object",
+      "description": "Открытые вкладки: ключ — идентификатор проекта, значение — уровни по порядку.",
+      "additionalProperties": {
+        "type": "array",
+        "items": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
-import { mkdir, rm, readFile, readdir, stat } from 'node:fs/promises';
+import { mkdir, rm, readFile, readdir, stat, writeFile, rename } from 'node:fs/promises';
 import { existsSync, watch as fsWatch } from 'node:fs';
 import { join, normalize, relative, resolve, sep, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,6 +13,7 @@ import {
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const dataRoot = join(root, 'data');
+const settingsFile = join(root, 'settings.json');
 const args = process.argv.slice(2);
 const shouldOpen = args.includes('--open');
 const portArg = args.find((item) => /^\d+$/.test(item));
@@ -41,7 +42,7 @@ const MAX_BODY = 4 * 1024 * 1024;
 
 /** Схемы читаются один раз: они часть проекта, а не данных. */
 const schemas = {};
-for (const name of ['node', 'edges', 'level', 'project']) {
+for (const name of ['node', 'edges', 'level', 'project', 'settings']) {
   schemas[name] = JSON.parse(await readFile(join(root, 'shared', 'schema', `${name}.schema.json`), 'utf8'));
 }
 
@@ -314,7 +315,33 @@ async function handleApi(request, response, pathname) {
     return createProject(response, await readBody(request));
   }
 
-  let match = pathname.match(BACKUP_ROUTE);
+  if (pathname === '/api/settings') {
+    if (request.method === 'GET') return sendSettings(response);
+    if (request.method !== 'PUT') return fail(response, 405, 'настройки: поддерживаются GET и PUT');
+    return putSettings(response, await readBody(request));
+  }
+
+/** Настройки вида: машинно-локальный settings.json (ADR-0008). Файла нет —
+ *  клиент считает настройки свежими и переносит их из старых localStorage-ключей. */
+async function sendSettings(response) {
+  try {
+    const raw = await readFile(settingsFile, 'utf8');
+    sendJson(response, 200, { ok: true, settings: JSON.parse(raw) });
+  } catch {
+    sendJson(response, 200, { ok: true, settings: null });
+  }
+}
+
+/** Запись атомарная: сначала временный файл, затем переименование. */
+async function putSettings(response, body) {
+  if (!checkSchema(response, 'settings', body)) return;
+  const tmp = `${settingsFile}.tmp`;
+  await writeFile(tmp, `${JSON.stringify(body, null, 2)}\n`, 'utf8');
+  await rename(tmp, settingsFile);
+  sendJson(response, 200, { ok: true });
+}
+
+let match = pathname.match(BACKUP_ROUTE);
   if (match) {
     if (request.method !== 'POST') return fail(response, 405, 'резервная копия: поддерживается POST');
     return handleBackup(response, match[1]);
