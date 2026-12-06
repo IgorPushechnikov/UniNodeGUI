@@ -1,5 +1,5 @@
 import { clear, fmt, htmlEl } from '../lib/dom.js';
-import { findLevel } from '@shared/graph/index.js';
+import { findLevel } from '@shared/graph/index';
 
 /**
  * Полоса вкладок уровней.

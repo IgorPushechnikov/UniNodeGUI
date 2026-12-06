@@ -1,6 +1,6 @@
 import { fmt } from '../lib/dom.js';
 import { budgetReport, LOD_LABEL } from '../modules/budget/budget.js';
-import { depthOf } from '@shared/graph/index.js';
+import { depthOf } from '@shared/graph/index';
 
 /** Нижняя строка и подсказки поверх сцены. */
 export function createStatusbar({ els, store }) {

@@ -1,6 +1,24 @@
-function timestamp() {
+/** Запись журнала: JSON-RPC 2.0 с меткой времени. */
+export interface ProtocolEntry {
+  jsonrpc: '2.0';
+  id?: number;
+  method?: string;
+  params?: Record<string, unknown>;
+  result?: Record<string, unknown>;
+  error?: { message: string };
+  ts: string;
+}
+
+export interface Protocol {
+  request(method: string, params?: Record<string, unknown>): ProtocolEntry;
+  response(id: number, result?: Record<string, unknown>): ProtocolEntry;
+  event(method: string, params?: Record<string, unknown>): ProtocolEntry;
+  error(method: string, params: Record<string, unknown>, message: string): ProtocolEntry;
+}
+
+function timestamp(): string {
   const now = new Date();
-  const pad = (value, size = 2) => String(value).padStart(size, '0');
+  const pad = (value: number, size = 2) => String(value).padStart(size, '0');
   return `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}.${pad(now.getMilliseconds(), 3)}`;
 }
 
@@ -8,7 +26,7 @@ function timestamp() {
  * Журнал действий. Счётчик идентификаторов живёт внутри экземпляра,
  * а не в модуле: два окна не должны делить нумерацию.
  */
-export function createProtocol() {
+export function createProtocol(): Protocol {
   let nextId = 0;
   return {
     request(method, params) {

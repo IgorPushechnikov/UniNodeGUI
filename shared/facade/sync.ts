@@ -1,3 +1,6 @@
+import type { Contract, Port } from '../types/domain.ts';
+import type { Side } from './ports.ts';
+
 /**
  * Синхронизация объявленного контракта с фасадом уровня.
  *
@@ -5,12 +8,17 @@
  * Но идентификаторы портов менять нельзя: на них ссылаются связи родителя.
  * Поэтому порт, совпавший по id или по паре «имя + тип», сохраняет свой id.
  */
-export function syncContract(declared, derived) {
+export function syncContract(declared: Contract, derived: Contract): {
+  contract: Contract;
+  kept: number;
+  added: number;
+  removed: number;
+} {
   const stats = { kept: 0, added: 0, removed: 0 };
 
-  function pick(side) {
-    const used = new Set();
-    const ports = [];
+  function pick(side: Side): Port[] {
+    const used = new Set<string>();
+    const ports: Port[] = [];
 
     for (const port of derived[side]) {
       const byId = declared[side].find((item) => item.id === port.id);

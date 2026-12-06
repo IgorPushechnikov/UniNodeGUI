@@ -1,4 +1,5 @@
 import { readdir, readFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validate } from './schema.mjs';
@@ -9,7 +10,7 @@ import { validate } from './schema.mjs';
  */
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const schemas = {};
-for (const name of ['node', 'edges', 'level', 'project']) {
+for (const name of ['node', 'edges', 'level', 'project', 'presets']) {
   schemas[name] = JSON.parse(await readFile(join(ROOT, 'shared', 'schema', `${name}.schema.json`), 'utf8'));
 }
 
@@ -47,6 +48,40 @@ check('связь с неполным концом', validate(schemas.edges, { e
 check('камера с нулевым масштабом', validate(schemas.level, { id: 'l', name: 'L', nodes: [], camera: { x: 0, y: 0, k: 0 } }).length === 1);
 check('формат проекта', validate(schemas.project, { format: 'uninode/2', id: 'p', name: 'P', rootLevel: 'l', levels: [{ id: 'l', name: 'L', parent: null }] }).length === 1);
 
+// Каталог пресетов: схема ловит форму, уникальность id — отдельная самопроверка.
+const presetRecord = {
+  id: 'op',
+  title: 'Операция',
+  description: 'Чистое преобразование.',
+  icon: '⚙',
+  color: 'op',
+  effect: 'pure',
+  ports: { in: 1, out: 1 }
+};
+const presetCatalog = { format: 'uninode-presets/1.0', presets: [presetRecord] };
+check('каталог пресетов проходит', validate(schemas.presets, presetCatalog).length === 0);
+check('пресет без описания ловится', validate(schemas.presets, { ...presetCatalog, presets: [{ ...presetRecord, description: undefined }] }).length === 1);
+check('неизвестное поведение пресета ловится', validate(schemas.presets, { ...presetCatalog, presets: [{ ...presetRecord, effect: 'магия' }] }).length === 1);
+check('отрицательное число портов ловится', validate(schemas.presets, { ...presetCatalog, presets: [{ ...presetRecord, ports: { in: -1, out: 1 } }] }).length === 1);
+check('пустой каталог ловится', validate(schemas.presets, { format: 'uninode-presets/1.0', presets: [] }).length === 1);
+
+/** Схема не выражает уникальность id — проверяется отдельно. */
+function duplicateIds(presets) {
+  const seen = new Set();
+  const dupes = [];
+  for (const preset of presets) {
+    if (seen.has(preset.id)) dupes.push(preset.id);
+    seen.add(preset.id);
+  }
+  return dupes;
+}
+check('уникальные id проходят проверку дубликатов', duplicateIds(presetCatalog.presets).length === 0);
+check('повторный id в каталоге ловится', duplicateIds([...presetCatalog.presets, presetRecord]).length === 1);
+
+// Типы домена не должны расходиться со схемами (генератор — tools/gen-types.mjs).
+const regenCheck = spawnSync(process.execPath, [join(ROOT, 'tools', 'gen-types.mjs'), '--check'], { encoding: 'utf8' });
+check('domain.ts соответствует схемам', regenCheck.status === 0);
+
 const readJson = async (path) => JSON.parse(await readFile(path, 'utf8'));
 let files = 0;
 let bad = 0;
@@ -58,6 +93,9 @@ const report = (path, errors) => {
 };
 
 const dataRoot = join(ROOT, 'data');
+const presetsFile = join(ROOT, 'shared', 'presets', 'presets.json');
+report(presetsFile, validate(schemas.presets, await readJson(presetsFile)));
+
 const projects = (await readdir(dataRoot, { withFileTypes: true }))
   .filter((item) => item.isDirectory() && !item.name.startsWith('tmp-'))
   .map((item) => item.name);

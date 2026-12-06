@@ -1,5 +1,5 @@
 import { htmlEl } from '../lib/dom.js';
-import { formatEntry } from '@shared/protocol/index.js';
+import { formatEntry } from '@shared/protocol/index';
 
 const LINE_CLASS = {
   request: 'req',

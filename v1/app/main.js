@@ -14,9 +14,9 @@ import { createTabs } from './shell/tabs.js';
 import { createProtocolView } from './shell/protocol.js';
 import { createStatusbar } from './shell/statusbar.js';
 import { createOverlays } from './shell/overlays.js';
-import { createProtocol } from '@shared/protocol/index.js';
-import { derivePorts, diffContract, statusOf } from '@shared/facade/index.js';
-import { validateLevel, validateProject } from '@shared/validation/index.js';
+import { createProtocol } from '@shared/protocol/index';
+import { derivePorts, diffContract, statusOf } from '@shared/facade/index';
+import { validateLevel, validateProject } from '@shared/validation/index';
 import { searchNodes } from './modules/search/search.js';
 import { createSaver } from './boot/save.js';
 import { createHistory } from './modules/edit/history.js';
@@ -25,7 +25,7 @@ import { createNodeDrag } from './modules/edit/nodes.js';
 import { createEdgeEditor } from './modules/edit/edges.js';
 import { createGrouping } from './modules/edit/group.js';
 import { createPresetDrop } from './modules/edit/drop.js';
-import { blankNode } from './modules/edit/presets.js';
+import { blankNode, loadPresets } from './modules/edit/presets.js';
 
 const BOOKMARKS_KEY = 'uninode.bookmarks.v1';
 const TABS_KEY = 'uninode.tabs.v1';
@@ -804,6 +804,8 @@ async function boot() {
   protocolView.log(request);
 
   try {
+    // Каталог пресетов нужен и панели, и добавлению узлов — грузим до проекта.
+    await loadPresets();
     const { project, index } = await loadProject(route.projectId);
     const known = new Set(project.levels.map((level) => level.id));
     const tabs = readTabs(route.projectId).filter((id) => known.has(id));
