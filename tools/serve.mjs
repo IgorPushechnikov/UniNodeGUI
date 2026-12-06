@@ -455,6 +455,21 @@ function runProcess(exe, args, cwd, timeoutMs) {
 }
 
 /** POST /api/run { project, nodeId, inputs? } — исполнить узел-файл и записать результат. */
+/** Входы запуска по связям: inbox выравнен по порядку входных портов,
+ *  значение берётся у узла-источника (как у константы), нет связи или
+ *  значения — nil. Ручной body.inputs имеет приоритет (проверки, отладка). */
+function resolveInputs(db, nodeId, levelId) {
+  const ports = db.prepare("SELECT port_id FROM ports WHERE node_id = ? AND side = 'in' ORDER BY port_ord").all(nodeId);
+  return ports.map((port) => {
+    const edge = db
+      .prepare('SELECT from_node FROM edges WHERE level_id = ? AND to_node = ? AND to_port = ? LIMIT 1')
+      .get(levelId, nodeId, port.port_id);
+    if (!edge) return null;
+    const row = db.prepare('SELECT value FROM nodes WHERE node_id = ?').get(edge.from_node);
+    return row?.value ? JSON.parse(row.value) : null;
+  });
+}
+
 async function handleRun(response, body) {
   const project = String(body.project ?? '');
   const nodeId = String(body.nodeId ?? '');
@@ -471,6 +486,19 @@ async function handleRun(response, body) {
   const file = getContentFile(db, nodeId, entry.replace(/^content\//, ''));
   if (!file) return fail(response, 404, `файла ${entry} нет в узле`);
 
+  let inputs = Array.isArray(body.inputs) ? body.inputs : null;
+  let wired = false;
+  if (!inputs) {
+    const levelId =
+      typeof body.level === 'string' && body.level
+        ? body.level
+        : (db.prepare('SELECT level_id FROM nodes WHERE node_id = ?').get(nodeId)?.level_id ?? null);
+    if (!levelId) return fail(response, 400, `узел ${nodeId} не привязан к уровню`);
+    inputs = resolveInputs(db, nodeId, levelId);
+    wired = true;
+  }
+  const fed = inputs.filter((item) => item !== null && item !== undefined).length;
+
   const lua = findLua();
   if (!lua) return fail(response, 500, 'не найден интерпретатор Lua — задайте переменную окружения LUA_BIN');
 
@@ -478,7 +506,7 @@ async function handleRun(response, body) {
   await mkdir(runDir, { recursive: true });
   const safe = `${project}--${nodeId}`.replace(/[^A-Za-z0-9_-]/g, '_');
   const harnessFile = join(runDir, `${safe}.lua`);
-  await writeFile(harnessFile, buildHarness(String(file.content), body.inputs), 'utf8');
+  await writeFile(harnessFile, buildHarness(String(file.content), inputs), 'utf8');
 
   const started = Date.now();
   const result = await runProcess(lua, [harnessFile], runDir, RUN_TIMEOUT_MS);
@@ -506,14 +534,14 @@ async function handleRun(response, body) {
   if (value !== null) {
     // Точечная правка значения: putNode пересоздаёт порты, параметры и
     // node_files, а при запуске менять нужно только результат (value).
-    const link = db.prepare('SELECT level_id FROM level_nodes WHERE node_id = ?').get(nodeId);
+    const link = db.prepare('SELECT level_id FROM nodes WHERE node_id = ?').get(nodeId);
     if (link) {
       db.prepare('UPDATE nodes SET value = ? WHERE node_id = ?').run(JSON.stringify(value), nodeId);
       saved = true;
     }
   }
 
-  sendJson(response, 200, { ok: true, log, value, saved, durationMs, lua });
+  sendJson(response, 200, { ok: true, log, value, saved, durationMs, lua, wired, fed });
 }
 
   if (pathname === '/api/run') {

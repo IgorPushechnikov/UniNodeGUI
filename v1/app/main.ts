@@ -428,16 +428,16 @@ async function runNode(nodeId: string): Promise<void> {
     const response = await fetch('/api/run', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ project: state.projectId, nodeId })
+      body: JSON.stringify({ project: state.projectId, level: state.levelId, nodeId })
     });
-    const data = await response.json() as { ok?: boolean; error?: string; value?: unknown; saved?: boolean; durationMs?: number };
+    const data = await response.json() as { ok?: boolean; error?: string; value?: unknown; saved?: boolean; durationMs?: number; wired?: boolean; fed?: number };
     if (!response.ok || !data.ok) throw new Error(data.error ?? `HTTP ${response.status}`);
     const node = store.get().nodes.find((item) => item.id === nodeId);
     if (node && data.value !== null && data.value !== undefined) {
       commands.updateNode(nodeId, { content: { ...(node.content ?? {}), value: data.value } }, 'результат запуска');
     }
     store.set({ ranNode: nodeId });
-    protocolView.log(protocol.event('run.result', { node: nodeId, ms: data.durationMs, saved: data.saved === true }));
+    protocolView.log(protocol.event('run.result', { node: nodeId, ms: data.durationMs, saved: data.saved === true, fed: data.fed ?? 0 }));
     overlays.toast(`Готово за ${data.durationMs ?? 0} мс`, 'ok');
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
