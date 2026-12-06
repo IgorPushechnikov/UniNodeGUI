@@ -20,6 +20,18 @@ const TEST_PROJECT = 'tmp-project';
 await fetch(`${BASE}/api/projects/${TEST_PROJECT}`, { method: 'DELETE' }).catch(() => {});
 await rm(join(DATA, `${TEST_PROJECT}.db`), { force: true });
 
+// Вкладки и закладки теперь персистентны (settings.json): сбрасываем настройки,
+// чтобы прогоны не накапливали состояние друг друга.
+await fetch(`${BASE}/api/settings`, {
+  method: 'PUT',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({
+    preferences: { grid: true, minimap: true, hints: true, protocol: true, railWidth: 262, inspectorWidth: 330, protocolHeight: 132 },
+    bookmarks: [],
+    openTabs: {}
+  })
+}).catch(() => {});
+
 const profile = await mkdtemp(join(tmpdir(), 'uninode-smoke-'));
 const chrome = spawn(
   CHROME,
@@ -290,9 +302,16 @@ try {
   );
   const protocolAfter = await evaluate(`document.getElementById('protocol').getBoundingClientRect().height`);
   check('высота протокола тянется', Math.abs(protocolAfter - protocolBefore - 40) < 2, `${Math.round(protocolBefore)} → ${Math.round(protocolAfter)}`);
-  const saved = await evaluate(`localStorage.getItem('uninode.settings.v1')`);
-  const savedHeight = await evaluate(`JSON.parse(localStorage.getItem('uninode.settings.v1')).protocolHeight`);
-  check('высота протокола запомнена', Math.abs(savedHeight - protocolAfter) < 2, `${savedHeight} (${saved})`);
+  const saved = await (async () => {
+    for (let i = 0; i < 20; i += 1) {
+      const body = await fetch(`${BASE}/api/settings`).then((r) => r.json());
+      const height = body.settings?.preferences?.protocolHeight;
+      if (typeof height === 'number' && Math.abs(height - protocolAfter) < 2) return height;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    return null;
+  })();
+  check('высота протокола запомнена', typeof saved === 'number' && Math.abs(saved - protocolAfter) < 2, `${saved}`);
 
   await evaluate(`document.getElementById('btn-home').click()`);
   await waitFor(

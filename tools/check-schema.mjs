@@ -1,4 +1,5 @@
 import { readdir, readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,7 +11,7 @@ import { validate } from './schema.mjs';
  */
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const schemas = {};
-for (const name of ['node', 'edges', 'level', 'project', 'presets']) {
+for (const name of ['node', 'edges', 'level', 'project', 'presets', 'settings']) {
   schemas[name] = JSON.parse(await readFile(join(ROOT, 'shared', 'schema', `${name}.schema.json`), 'utf8'));
 }
 
@@ -78,6 +79,18 @@ function duplicateIds(presets) {
 check('уникальные id проходят проверку дубликатов', duplicateIds(presetCatalog.presets).length === 0);
 check('повторный id в каталоге ловится', duplicateIds([...presetCatalog.presets, presetRecord]).length === 1);
 
+// Настройки вида: settings.json (ADR-0008) — форма и границы размеров панелей.
+const settings = {
+  preferences: { grid: true, minimap: true, hints: true, protocol: false, railWidth: 262, inspectorWidth: 330, protocolHeight: 132 },
+  bookmarks: ['l-1'],
+  openTabs: { warehouse: ['l-1', 'l-2'] }
+};
+check('валидные настройки проходят', validate(schemas.settings, settings).length === 0);
+check('узкая панель ловится', validate(schemas.settings, { ...settings, preferences: { ...settings.preferences, railWidth: 100 } }).length === 1);
+check('лишнее поле настроек ловится', validate(schemas.settings, { ...settings, theme: 'dark' }).length === 1);
+check('строка в закладках ловится', validate(schemas.settings, { ...settings, bookmarks: [42] }).length === 1);
+check('вкладки не-массивом ловятся', validate(schemas.settings, { ...settings, openTabs: { warehouse: 'l-1' } }).length === 1);
+
 // Типы домена не должны расходиться со схемами (генератор — tools/gen-types.mjs).
 const regenCheck = spawnSync(process.execPath, [join(ROOT, 'tools', 'gen-types.mjs'), '--check'], { encoding: 'utf8' });
 check('domain.ts соответствует схемам', regenCheck.status === 0);
@@ -95,6 +108,9 @@ const report = (path, errors) => {
 const dataRoot = join(ROOT, 'data');
 const presetsFile = join(ROOT, 'shared', 'presets', 'presets.json');
 report(presetsFile, validate(schemas.presets, await readJson(presetsFile)));
+
+const settingsFile = join(ROOT, 'settings.json');
+if (existsSync(settingsFile)) report(settingsFile, validate(schemas.settings, await readJson(settingsFile)));
 
 const projects = (await readdir(dataRoot, { withFileTypes: true }))
   .filter((item) => item.isDirectory() && !item.name.startsWith('tmp-'))
