@@ -162,13 +162,6 @@
 })();
 </script>
 
-<script type="module">
-import('./app/main.js').catch(function (error) {
-  var el = document.getElementById('loading');
-  if (!el) return;
-  el.textContent = 'Ошибка загрузки: ' + error.message;
-  el.classList.remove('hidden');
-});
-</script>
+<script type="module" src="./app/main.js"></script>
 </body>
 </html>
