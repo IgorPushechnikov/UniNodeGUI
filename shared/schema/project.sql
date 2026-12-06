@@ -94,8 +94,10 @@ CREATE TABLE nodes (
     pos_y          REAL NOT NULL DEFAULT 0,
     note           TEXT,
     value          TEXT,            -- значение константы, JSON любого типа
-    runtime        TEXT,            -- вид исполнения (план v1.2)
+    runtime        TEXT,            -- вид исполнения (ADR-0009)
     entry          TEXT,            -- точка входа (файл из node_files)
+    task_status    TEXT CHECK (task_status IN ('todo', 'active', 'done', 'blocked')),
+    task_note      TEXT,            -- фидбек задания: почему на этом этапе
     CHECK (
         (preset = 'boundary' AND boundary IN ('in', 'out'))
         OR (preset <> 'boundary' AND boundary IS NULL)

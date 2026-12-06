@@ -4,6 +4,7 @@ export type Boundary = "in" | "out";
 export type Effect = "ext" | "pure" | "read" | "write";
 export type PortType = "any" | "bool" | "list" | "num" | "record" | "stream" | "text";
 export type PresetKind = "ai" | "boundary" | "const" | "group" | "lua" | "merge" | "note" | "op";
+export type TaskStatus = "active" | "blocked" | "done" | "todo";
 
 export interface Port {
   id: string;
@@ -44,6 +45,11 @@ export interface NodeContent {
 export interface NodeBehavior {
   effect?: Effect;
   deterministic?: boolean;
+}
+
+export interface NodeTask {
+  status: TaskStatus;
+  note?: string;
 }
 
 export interface NodeView {
@@ -101,6 +107,7 @@ export interface Node {
   params?: Param[];
   content?: NodeContent;
   behavior?: NodeBehavior;
+  task?: NodeTask;
   view?: NodeView;
   childLevel?: string | null;
   position: Position;

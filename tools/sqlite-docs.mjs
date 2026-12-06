@@ -30,7 +30,17 @@ export function createDatabase(dbPath) {
 
 /** Существующий файл БД. */
 export function openDatabase(dbPath) {
-  return new DatabaseSync(dbPath);
+  const db = new DatabaseSync(dbPath);
+  // v1.2 (ADR-0009): колонки планирования. Старые БД получают их ALTER'ом;
+  // CHECK в ALTER не переносится — целостность значения держит схема node.json.
+  for (const ddl of ['ALTER TABLE nodes ADD COLUMN task_status TEXT', 'ALTER TABLE nodes ADD COLUMN task_note TEXT']) {
+    try {
+      db.exec(ddl);
+    } catch {
+      // колонка уже есть
+    }
+  }
+  return db;
 }
 
 /**
@@ -78,8 +88,8 @@ export function writeProject(db, docs) {
 
     const insNode = db.prepare(
       `INSERT INTO nodes (node_id, level_id, title, preset, boundary, child_level_id, effect, deterministic,
-                          view_icon, view_color, pos_x, pos_y, note, value, runtime, entry)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+                          view_icon, view_color, pos_x, pos_y, note, value, runtime, entry, task_status, task_note)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     );
     const insPort = db.prepare(
       'INSERT INTO ports (node_id, port_id, side, name, type, port_ord) VALUES (?, ?, ?, ?, ?, ?)'
@@ -151,7 +161,9 @@ function insertNodeRow(db, insNode, insPort, insParam, levelId, node) {
     content.note ?? null,
     'value' in content ? JSON.stringify(content.value) : null,
     content.runtime ?? null,
-    content.entry ?? null
+    content.entry ?? null,
+    node.task?.status ?? null,
+    node.task?.note ?? null
   );
   insertPortsAndParams(db, insPort, insParam, node);
 }
@@ -197,7 +209,7 @@ export function getProjectDoc(db) {
 export function getIndexDoc(db) {
   return {
     nodes: db.prepare(
-      `SELECT n.node_id AS id, ln.level_id AS level, n.title, n.preset, n.boundary
+      `SELECT n.node_id AS id, ln.level_id AS level, n.title, n.preset, n.boundary, n.task_status
        FROM level_nodes ln
        JOIN levels l ON l.level_id = ln.level_id
        JOIN nodes n ON n.node_id = ln.node_id
@@ -207,7 +219,8 @@ export function getIndexDoc(db) {
       level: row.level,
       title: row.title,
       preset: row.preset,
-      ...(row.boundary === null ? {} : { boundary: row.boundary })
+      ...(row.boundary === null ? {} : { boundary: row.boundary }),
+      ...(row.task_status === null || row.task_status === undefined ? {} : { taskStatus: row.task_status })
     }))
   };
 }
@@ -270,6 +283,9 @@ function nodeToDoc(row, ports, params) {
   if (row.entry !== null) doc.content.entry = row.entry;
   if (row.note !== null) doc.content.note = row.note;
   if (row.value !== null) doc.content.value = JSON.parse(row.value);
+  if (row.task_status !== null && row.task_status !== undefined) {
+    doc.task = { status: row.task_status, ...(row.task_note === null ? {} : { note: row.task_note }) };
+  }
   if (row.boundary !== null) doc.boundary = row.boundary;
   return doc;
 }
@@ -387,12 +403,14 @@ export function putNode(db, levelId, node) {
   inTransaction(db, () => {
     db.prepare('DELETE FROM ports WHERE node_id = ?').run(node.id);
     db.prepare('DELETE FROM params WHERE node_id = ?').run(node.id);
-    db.prepare('DELETE FROM node_files WHERE node_id = ?').run(node.id);
+    // node_files не трогаем: документ узла файлов не содержит, они приходят
+    // только с деревом проекта (writeProject). Иначе любая правка узла
+    // через API стирала бы код узла-файла.
     const content = node.content ?? {};
     const updated = db.prepare(
       `UPDATE nodes SET level_id = ?, title = ?, preset = ?, boundary = ?, child_level_id = ?,
          effect = ?, deterministic = ?, view_icon = ?, view_color = ?, pos_x = ?, pos_y = ?,
-         note = ?, value = ?, runtime = ?, entry = ?
+         note = ?, value = ?, runtime = ?, entry = ?, task_status = ?, task_note = ?
        WHERE node_id = ?`
     ).run(
       levelId,
@@ -410,6 +428,8 @@ export function putNode(db, levelId, node) {
       'value' in content ? JSON.stringify(content.value) : null,
       content.runtime ?? null,
       content.entry ?? null,
+      node.task?.status ?? null,
+      node.task?.note ?? null,
       node.id
     );
     if (updated.changes === 0) {
@@ -417,8 +437,8 @@ export function putNode(db, levelId, node) {
         db,
         db.prepare(
           `INSERT INTO nodes (node_id, level_id, title, preset, boundary, child_level_id, effect, deterministic,
-                              view_icon, view_color, pos_x, pos_y, note, value, runtime, entry)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+                              view_icon, view_color, pos_x, pos_y, note, value, runtime, entry, task_status, task_note)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         ),
         db.prepare('INSERT INTO ports (node_id, port_id, side, name, type, port_ord) VALUES (?, ?, ?, ?, ?, ?)'),
         db.prepare('INSERT INTO params (node_id, param_id, name, type, target_node, target_field, value_json, param_ord) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'),
