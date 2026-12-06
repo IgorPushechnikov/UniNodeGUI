@@ -10,7 +10,7 @@ export interface ProtocolEntry {
 }
 
 export interface Protocol {
-  request(method: string, params?: Record<string, unknown>): ProtocolEntry;
+  request(method: string, params?: Record<string, unknown>): ProtocolEntry & { id: number };
   response(id: number, result?: Record<string, unknown>): ProtocolEntry;
   event(method: string, params?: Record<string, unknown>): ProtocolEntry;
   error(method: string, params: Record<string, unknown>, message: string): ProtocolEntry;

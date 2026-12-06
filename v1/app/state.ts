@@ -1,0 +1,77 @@
+import type { ContractDiff, ContractStatus } from '@shared/facade/index.ts';
+import type { Issue } from '@shared/validation/index.ts';
+import type { Camera, Contract, Edge, Level, Node, Project } from '@shared/types/domain.ts';
+
+/**
+ * Минимальное хранилище состояния: одно дерево и явные подписчики.
+ * Компоненты читают состояние целиком и сами решают, что перерисовать.
+ */
+export interface Store<S extends object> {
+  get(): S;
+  set(patch: Partial<S> | ((state: S) => Partial<S> | null)): void;
+  subscribe(listener: (state: S) => void): () => boolean;
+}
+
+export function createStore<S extends object>(initial: S): Store<S> {
+  let state = initial;
+  const listeners = new Set<(state: S) => void>();
+
+  return {
+    get() {
+      return state;
+    },
+    set(patch) {
+      const next = typeof patch === 'function' ? patch(state) : patch;
+      if (!next || next === state) return;
+      state = { ...state, ...next };
+      for (const listener of listeners) listener(state);
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    }
+  };
+}
+
+/** Строка индекса проекта: узел с адресом уровня (index.json не хранится в БД). */
+export interface IndexEntry {
+  id: string;
+  level: string;
+  title: string;
+  preset: string;
+  boundary?: string | null;
+}
+
+export interface IndexDoc {
+  nodes: IndexEntry[];
+}
+
+/** Вычисленный контракт группового узла: статус, расхождение, порты фасада. */
+export interface NodeStatus {
+  status: ContractStatus;
+  diff: ContractDiff;
+  derived: Contract;
+  error?: string;
+}
+
+/** Состояние приложения: одно дерево, читается и правится через store. */
+export interface AppState {
+  projectId: string | null;
+  project: Project | null;
+  index: IndexDoc | null;
+  levelId: string | null;
+  level: Level | null;
+  nodes: Node[];
+  edges: Edge[];
+  tabs: string[];
+  camera: Camera;
+  selectedId: string | null;
+  selectedIds: string[];
+  statuses: Record<string, NodeStatus>;
+  issues: Issue[];
+  railTab: string;
+  inspectorTab: string;
+  search: string;
+  lod: 'minimal' | 'compact' | 'full';
+  bookmarks: string[];
+}

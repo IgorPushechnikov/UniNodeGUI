@@ -15,7 +15,7 @@ async function collect(dir) {
     if (entry.name === 'node_modules' || entry.name === 'data' || entry.name === 'dist') continue;
     const path = join(dir, entry.name);
     if (entry.isDirectory()) files.push(...(await collect(path)));
-    else if (entry.name.endsWith('.js')) files.push(path);
+    else if (entry.name.endsWith('.ts') && !entry.name.endsWith('.d.ts')) files.push(path);
   }
   return files;
 }
@@ -59,4 +59,22 @@ for (const file of files) {
 }
 
 console.log(`проверено импортов: ${seen.size}, недоступно: ${bad}`);
-if (bad > 0) process.exitCode = 1;
+
+// Точки входа бандла: скрипты страниц должны указывать на существующие .ts-исходники.
+let entryBad = 0;
+for (const page of ['v1/index.html', 'v1/settings.html']) {
+  const html = await readFile(join(ROOT, page), 'utf8');
+  for (const match of html.matchAll(/<script[^>]+src="([^"]+)"/g)) {
+    const entry = join(ROOT, page, '..', match[1]);
+    try {
+      const info = await stat(entry);
+      if (!info.isFile()) throw new Error();
+      console.log(`точка входа: ${relative(ROOT, entry)}  ← ${page}`);
+    } catch {
+      entryBad += 1;
+      console.log(`точка входа не найдена: ${match[1]}  ← ${page}`);
+    }
+  }
+}
+
+if (bad > 0 || entryBad > 0) process.exitCode = 1;

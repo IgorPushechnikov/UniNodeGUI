@@ -1,0 +1,516 @@
+import { clear, fmt, htmlEl } from '../lib/dom.ts';
+import { loadText } from '../boot/load.ts';
+import { paths } from '../boot/paths.ts';
+import { syncContract } from '@shared/facade/index';
+import type { ContractStatus } from '@shared/facade/index';
+import type { AppState, Store } from '../state.ts';
+import type { Commands } from '../modules/edit/commands.ts';
+import type { Contract, Effect, Node, Port, PortType, PresetKind } from '@shared/types/domain.ts';
+
+const KIND_LABEL: Record<string, string> = {
+  added: 'добавлен',
+  removed: 'удалён',
+  renamed: 'имя',
+  widened: 'расширен',
+  narrowed: 'сужен',
+  retyped: 'тип'
+};
+
+const STATUS_LABEL: Record<string, string> = {
+  ok: '✓ контракт в порядке',
+  stale: '! контракт устарел',
+  broken: '✕ контракт нарушен',
+  frozen: '❄ заморожен'
+};
+
+const PRESET_LABEL: Record<PresetKind, string> = {
+  group: 'группа',
+  op: 'операция',
+  lua: 'скрипт lua',
+  ai: 'внешний вызов',
+  const: 'константа',
+  note: 'заметка',
+  merge: 'объединение',
+  boundary: 'граница'
+};
+
+function typeColor(type: PortType): string {
+  return ({ num: 'const', text: 'boundary', bool: 'op', record: 'group', list: 'lua', stream: 'note' } as Record<string, string>)[type] ?? 'op';
+}
+
+function field(label: string, ...children: (HTMLElement | string | null | undefined)[]): HTMLElement {
+  return htmlEl('div', { class: 'field' }, htmlEl('label', {}, label), ...children);
+}
+
+const PRESET_OPTIONS: [string, string][] = Object.entries(PRESET_LABEL);
+
+const EFFECT_OPTIONS: [Effect, string][] = [
+  ['pure', 'чистая'],
+  ['read', 'чтение'],
+  ['write', 'запись'],
+  ['ext', 'внешний вызов']
+];
+
+const TYPE_OPTIONS: [PortType, string][] = [
+  ['any', 'any'],
+  ['num', 'num'],
+  ['text', 'text'],
+  ['bool', 'bool'],
+  ['record', 'record'],
+  ['list', 'list'],
+  ['stream', 'stream']
+];
+
+/** Текстовое поле: сохраняет по Enter или уходу из поля. */
+function editText(
+  current: string | null | undefined,
+  onCommit: (value: string) => void,
+  { multiline = false } = {}
+): HTMLInputElement | HTMLTextAreaElement {
+  // DOM-граница: конкретный тип поля зависит от multiline.
+  const el = (multiline
+    ? htmlEl('textarea', { class: 'edit', rows: 3 })
+    : htmlEl('input', { class: 'edit', type: 'text' })) as HTMLInputElement | HTMLTextAreaElement;
+  el.value = current ?? '';
+  el.addEventListener('change', () => {
+    const next = el.value.trim();
+    if (next === (current ?? '') || next === '') {
+      el.value = current ?? '';
+      return;
+    }
+    onCommit(next);
+  });
+  return el;
+}
+
+function editSelect(options: [string, string][], current: string, onCommit: (value: string) => void): HTMLSelectElement {
+  // DOM-граница: селект нужен как HTMLSelectElement ради .value.
+  const el = htmlEl('select', { class: 'edit' }) as HTMLSelectElement;
+  for (const [key, label] of options) el.append(htmlEl('option', { value: key }, label));
+  el.value = current;
+  el.addEventListener('change', () => onCommit(el.value));
+  return el;
+}
+
+function value(text: string, mono = false): HTMLElement {
+  return htmlEl('div', { class: `value${mono ? ' mono' : ''}` }, text);
+}
+
+function cell(number: number, label: string): HTMLElement {
+  return htmlEl('div', { class: 'cell' }, htmlEl('b', {}, fmt(number)), htmlEl('span', {}, label));
+}
+
+function portRow(port: Port): HTMLElement {
+  const row = htmlEl(
+    'div',
+    { class: 'port-row' },
+    htmlEl('span', { class: 'pd' }),
+    htmlEl('span', { class: 'pn' }, port.name),
+    htmlEl('span', { class: 'pt' }, port.type)
+  );
+  row.style.setProperty('--pc', `var(--t-${typeColor(port.type)})`);
+  return row;
+}
+
+function statusChip(status: ContractStatus): HTMLElement {
+  return htmlEl('span', { class: `status-chip ${status}` }, STATUS_LABEL[status] ?? status);
+}
+
+export interface InspectorActions {
+  navigate(levelId: string | null): void;
+  expandGroup(nodeId: string): void;
+  openWindow(levelId: string | null): void;
+  duplicateNode(nodeId: string): void;
+  deleteNode(nodeId: string): void;
+  deleteNodes(ids: string[]): void;
+  deleteEdge(edgeId: string): void;
+  toggleBookmark(levelId: string | null): void;
+  select(nodeId: string | null): void;
+  groupSelection(ids: string[]): void;
+  commands: Commands;
+  contractChanged?(): void;
+  toast?(message: string, kind?: string): void;
+}
+
+export interface InspectorOptions {
+  titleEl: HTMLElement;
+  tabsEl: HTMLElement;
+  bodyEl: HTMLElement;
+  store: Store<AppState>;
+  actions: InspectorActions;
+}
+
+export interface Inspector {
+  render(): void;
+}
+
+/** Правая панель: свойства, контракт, содержимое, связи выбранного узла. */
+export function createInspector({ titleEl, tabsEl, bodyEl, store, actions }: InspectorOptions): Inspector {
+  let contentToken = 0;
+
+  for (const tab of tabsEl.querySelectorAll<HTMLElement>('.inspector-tab')) {
+    tab.addEventListener('click', () => store.set({ inspectorTab: tab.dataset.tab ?? '' }));
+  }
+
+  function renderLevel(state: AppState): void {
+    if (!state.level) {
+      bodyEl.append(htmlEl('div', { class: 'empty' }, 'Проект загружается…'));
+      return;
+    }
+    const manifest = state.project?.levels.find((level) => level.id === state.levelId);
+    bodyEl.append(
+      field('Уровень', value(state.level.name)),
+      field('Идентификатор', value(state.level.id, true)),
+      htmlEl(
+        'div',
+        { class: 'grid2' },
+        cell(state.nodes.length, 'узлов'),
+        cell(state.edges.length, 'связей'),
+        cell(manifest?.atoms ?? 0, 'атомов'),
+        cell((state.issues ?? []).length, 'замечаний')
+      ),
+      htmlEl('div', { class: 'empty' }, 'Выберите узел на сцене: контракт, содержимое и связи появятся здесь.')
+    );
+  }
+
+  function renderProperties(state: AppState, node: Node): void {
+    const commands = actions.commands;
+    const update = (patch: Partial<Node>, label: string) => commands.updateNode(node.id, patch, label);
+
+    if (node.childLevel) {
+      const info = state.statuses[node.id];
+      bodyEl.append(
+        field('Контракт группы', info ? statusChip(info.status) : htmlEl('span', { class: 'muted' }, 'вычисляется…'))
+      );
+    }
+
+    // DOM-граница: чекбокс нужен как HTMLInputElement ради .checked.
+    const deterministic = htmlEl('input', { type: 'checkbox' }) as HTMLInputElement;
+    deterministic.checked = node.behavior?.deterministic ?? true;
+    deterministic.addEventListener('change', () =>
+      update({ behavior: { ...node.behavior, deterministic: deterministic.checked } }, 'детерминированность')
+    );
+
+    bodyEl.append(
+      field('Название', editText(node.title, (title) => update({ title }, 'новое имя узла'))),
+      field('Идентификатор', value(node.id, true)),
+      field(
+        'Пресет',
+        editSelect(PRESET_OPTIONS, node.preset, (preset) =>
+          update({ preset: preset as PresetKind, view: { ...node.view, color: preset } }, 'смена пресета')
+        )
+      ),
+      field(
+        'Поведение',
+        editSelect(EFFECT_OPTIONS, node.behavior?.effect ?? 'pure', (effect) =>
+          update({ behavior: { ...node.behavior, effect: effect as Effect } }, 'режим поведения')
+        ),
+        htmlEl('label', { class: 'edit-row' }, deterministic, 'детерминированный')
+      ),
+      field(
+        'Заметка',
+        editText(node.content?.note ?? '', (note) => update({ content: { ...node.content, note } }, 'заметка узла'), {
+          multiline: true
+        })
+      ),
+      field('Позиция', value(`${Math.round(node.position.x)}, ${Math.round(node.position.y)}`, true)),
+      htmlEl('div', { class: 'muted' }, 'Enter или уход из поля сохраняет правку. Ctrl+Z отменяет.')
+    );
+
+    if (node.params?.length) {
+      bodyEl.append(
+        field(
+          'Опубликованные параметры',
+          ...node.params.map((param) => value(`${param.name} → ${param.target.node}.${param.target.field}`))
+        )
+      );
+    }
+
+    const box = htmlEl('div', { class: 'field' });
+    if (node.childLevel) {
+      const open = htmlEl('button', { class: 'pbtn', type: 'button' }, 'Войти в уровень');
+      open.addEventListener('click', () => {
+        if (node.childLevel) actions.navigate(node.childLevel);
+      });
+      const expand = htmlEl('button', { class: 'pbtn', type: 'button' }, 'Развернуть группу');
+      expand.addEventListener('click', () => actions.expandGroup(node.id));
+      box.append(open, expand);
+    }
+    const win = htmlEl('button', { class: 'pbtn', type: 'button' }, 'В новом окне');
+    win.addEventListener('click', () => actions.openWindow(state.levelId));
+    box.append(win);
+    if (!node.childLevel) {
+      const copy = htmlEl('button', { class: 'pbtn', type: 'button' }, 'Дублировать');
+      copy.title = 'Ctrl+D';
+      copy.addEventListener('click', () => actions.duplicateNode(node.id));
+      box.append(copy);
+    }
+    if (node.childLevel) {
+      const marked = state.bookmarks.includes(node.childLevel);
+      const bookmark = htmlEl('button', { class: 'pbtn', type: 'button' }, marked ? 'Убрать закладку' : 'В закладки');
+      bookmark.addEventListener('click', () => actions.toggleBookmark(node.childLevel ?? null));
+      box.append(bookmark);
+    }
+    const remove = htmlEl('button', { class: 'pbtn', type: 'button' }, 'Удалить узел');
+    remove.addEventListener('click', () => actions.deleteNode(node.id));
+    box.append(remove);
+    bodyEl.append(box);
+  }
+
+  function renderContract(state: AppState, node: Node): void {
+    const declared = node.contract;
+    const commands = actions.commands;
+
+    const update = (contract: Contract, label: string) => {
+      void commands.updateNode(node.id, { contract }, label);
+      actions.contractChanged?.();
+    };
+
+    const portsOf = (side: 'in' | 'out', next: Port[]): Contract =>
+      side === 'in' ? { ...declared, in: next } : { ...declared, out: next };
+
+    function removePort(side: 'in' | 'out', port: Port): void {
+      const used = state.edges.some(
+        (edge) =>
+          (edge.from.node === node.id && edge.from.port === port.id) ||
+          (edge.to.node === node.id && edge.to.port === port.id)
+      );
+      if (used) {
+        actions.toast?.('Порт занят связями: сначала уберите их', 'warn');
+        return;
+      }
+      update(portsOf(side, declared[side].filter((item) => item.id !== port.id)), 'удаление порта');
+    }
+
+    function addPort(side: 'in' | 'out'): void {
+      const stem = `${node.id}-${side === 'in' ? 'i' : 'o'}`;
+      const taken = new Set([...declared.in, ...declared.out].map((port) => port.id));
+      let index = 1;
+      while (taken.has(`${stem}${index}`)) index += 1;
+      const port: Port = {
+        id: `${stem}${index}`,
+        name: side === 'in' ? `вход ${index}` : `выход ${index}`,
+        type: 'any'
+      };
+      update(portsOf(side, [...declared[side], port]), 'новый порт');
+    }
+
+    const portEditor = (side: 'in' | 'out', port: Port) =>
+      htmlEl(
+        'div',
+        { class: 'port-edit' },
+        editText(port.name, (name) =>
+          update(
+            portsOf(
+              side,
+              declared[side].map((item) => (item.id === port.id ? { ...item, name } : item))
+            ),
+            'имя порта'
+          )
+        ),
+        editSelect(
+          TYPE_OPTIONS,
+          port.type,
+          (type) =>
+            update(
+              portsOf(
+                side,
+                declared[side].map((item) => (item.id === port.id ? { ...item, type: type as PortType } : item))
+              ),
+              'тип порта'
+            )
+        ),
+        (() => {
+          const cut = htmlEl('button', { class: 'pbtn', type: 'button' }, '✕');
+          cut.title = 'Удалить порт';
+          cut.addEventListener('click', () => removePort(side, port));
+          return cut;
+        })()
+      );
+
+    bodyEl.append(htmlEl('div', { class: 'grouplbl' }, 'Объявленный контракт'));
+    if (declared.in.length === 0 && declared.out.length === 0) {
+      bodyEl.append(htmlEl('div', { class: 'empty' }, 'Портов нет.'));
+    }
+    if (declared.in.length) bodyEl.append(field('Входы', ...declared.in.map((port) => portEditor('in', port))));
+    if (declared.out.length) bodyEl.append(field('Выходы', ...declared.out.map((port) => portEditor('out', port))));
+
+    const addIn = htmlEl('button', { class: 'pbtn', type: 'button' }, '+ вход');
+    addIn.addEventListener('click', () => addPort('in'));
+    const addOut = htmlEl('button', { class: 'pbtn', type: 'button' }, '+ выход');
+    addOut.addEventListener('click', () => addPort('out'));
+    bodyEl.append(htmlEl('div', { class: 'field' }, addIn, addOut));
+
+    if (!node.childLevel) {
+      bodyEl.append(htmlEl('div', { class: 'empty' }, 'Атом: контракт задан вручную и не выводится из уровня.'));
+      return;
+    }
+
+    const info = state.statuses[node.id];
+    if (!info) {
+      bodyEl.append(htmlEl('div', { class: 'empty' }, 'Сверка с вложенным уровнем…'));
+      return;
+    }
+
+    bodyEl.append(htmlEl('div', { class: 'grouplbl' }, 'Выведено из уровня'));
+    if (info.derived.in.length) bodyEl.append(field('Входы фасада', ...info.derived.in.map(portRow)));
+    if (info.derived.out.length) bodyEl.append(field('Выходы фасада', ...info.derived.out.map(portRow)));
+
+    bodyEl.append(htmlEl('div', { class: 'grouplbl' }, 'Расхождение'));
+    if (info.diff.entries.length === 0) {
+      bodyEl.append(htmlEl('div', { class: 'empty' }, 'Совпадает с фасадом.'));
+    }
+    for (const entry of info.diff.entries) {
+      bodyEl.append(
+        htmlEl(
+          'div',
+          { class: `diff-row ${entry.kind}` },
+          htmlEl('span', { class: 'kind' }, KIND_LABEL[entry.kind] ?? entry.kind),
+          htmlEl(
+            'span',
+            {},
+            `${entry.side === 'in' ? 'вход' : 'выход'} · ${entry.name}${entry.was ? ` (было ${entry.was})` : ''}`
+          )
+        )
+      );
+    }
+
+    const sync = htmlEl('button', { class: 'pbtn', type: 'button' }, 'Синхронизировать контракт');
+    sync.addEventListener('click', () => {
+      const result = syncContract(declared, info.derived);
+      update(result.contract, 'синхронизация контракта');
+      actions.toast?.(
+        `Контракт синхронизирован: сохранено ${result.kept}, добавлено ${result.added}, убрано ${result.removed}`
+      );
+    });
+    bodyEl.append(
+      field(
+        'Синхронизация',
+        sync,
+        htmlEl('div', { class: 'muted' }, 'Порты фасада становятся объявленным контрактом; совпавшие сохраняют идентификаторы.')
+      )
+    );
+  }
+
+  function renderContent(state: AppState, node: Node): void {
+    const content = node.content ?? {};
+    const keys = Object.keys(content);
+    if (keys.length === 0) {
+      bodyEl.append(htmlEl('div', { class: 'empty' }, 'Содержимое пустое. Узел живёт контрактом и поведением.'));
+    }
+    if (content.runtime) bodyEl.append(field('Среда', value(content.runtime, true)));
+    if (content.entry) bodyEl.append(field('Файл', value(content.entry, true)));
+    if ('value' in content) bodyEl.append(field('Значение', value(JSON.stringify(content.value), true)));
+    if (content.note) bodyEl.append(field('Заметка', htmlEl('div', { class: 'note-box' }, content.note)));
+    if (node.childLevel) bodyEl.append(field('Вложенный уровень', value(node.childLevel, true)));
+    if (!content.entry || !state.projectId || !state.levelId) return;
+
+    const token = contentToken;
+    const box = htmlEl('div', { class: 'note-box' }, 'загрузка…');
+    bodyEl.append(field('Файл содержимого', box));
+    loadText(paths.content(state.projectId, state.levelId, node.id, content.entry))
+      .then((text) => {
+        if (token === contentToken) box.textContent = text;
+      })
+      .catch((error) => {
+        if (token === contentToken) box.textContent = `не прочитан: ${error instanceof Error ? error.message : String(error)}`;
+      });
+  }
+
+  function renderLinks(state: AppState, node: Node): void {
+    const incoming = state.edges.filter((edge) => edge.to.node === node.id);
+    const outgoing = state.edges.filter((edge) => edge.from.node === node.id);
+
+    const row = (edge: (typeof incoming)[number], side: 'in' | 'out') => {
+      const otherId = side === 'in' ? edge.from.node : edge.to.node;
+      const other = state.nodes.find((item) => item.id === otherId);
+      const portId = side === 'in' ? edge.to.port : edge.from.port;
+      const port = node.contract[side].find((item) => item.id === portId);
+      const button = htmlEl(
+        'button',
+        { class: 'hit', type: 'button' },
+        htmlEl('div', { class: 'hn' }, other?.title ?? otherId),
+        htmlEl('div', { class: 'hp' }, `${port?.name ?? portId} · ${edge.id}`)
+      );
+      button.addEventListener('click', () => actions.select(otherId));
+
+      const cut = htmlEl('button', { class: 'pbtn', type: 'button' }, '✕');
+      cut.title = 'Удалить связь';
+      cut.addEventListener('click', (event) => {
+        event.stopPropagation();
+        actions.deleteEdge(edge.id);
+      });
+
+      return htmlEl('div', { class: 'link-row' }, button, cut);
+    };
+
+    bodyEl.append(htmlEl('div', { class: 'grouplbl' }, `Входы: ${incoming.length}`));
+    if (incoming.length === 0) bodyEl.append(htmlEl('div', { class: 'empty' }, 'Нет входящих связей.'));
+    incoming.forEach((edge) => bodyEl.append(row(edge, 'in')));
+
+    bodyEl.append(htmlEl('div', { class: 'grouplbl' }, `Выходы: ${outgoing.length}`));
+    if (outgoing.length === 0) bodyEl.append(htmlEl('div', { class: 'empty' }, 'Нет исходящих связей.'));
+    outgoing.forEach((edge) => bodyEl.append(row(edge, 'out')));
+  }
+
+  function renderSelection(state: AppState, ids: string[]): void {
+    const nodes = ids
+      .map((id) => state.nodes.find((item) => item.id === id))
+      .filter((item): item is Node => Boolean(item));
+    bodyEl.append(
+      field(
+        'Выделение',
+        htmlEl('div', { class: 'muted' }, 'Shift+клик добавляет узел. Свёртка переносит узлы на новый уровень.')
+      ),
+      ...nodes.map((node) =>
+        htmlEl(
+          'div',
+          { class: 'value' },
+          `${node.title} · ${node.preset}${node.childLevel ? ` · ${node.childLevel}` : ''}`
+        )
+      )
+    );
+
+    const fold = htmlEl('button', { class: 'pbtn', type: 'button' }, 'Свернуть в группу');
+    fold.addEventListener('click', () => actions.groupSelection(ids));
+    const cut = htmlEl('button', { class: 'pbtn', type: 'button' }, 'Удалить выбранные');
+    cut.addEventListener('click', () => actions.deleteNodes(ids));
+    bodyEl.append(htmlEl('div', { class: 'field' }, fold, cut));
+  }
+
+  function render(): void {
+    const state = store.get();
+    const selectedIds = state.selectedIds ?? [];
+    const node = state.nodes.find((item) => item.id === state.selectedId) ?? null;
+    const tab = state.inspectorTab;
+
+    contentToken += 1;
+    const multiple = selectedIds.length > 1;
+    titleEl.textContent = multiple
+      ? `Выбрано узлов: ${selectedIds.length}`
+      : node
+        ? node.title
+        : state.level
+          ? state.level.name
+          : 'Инспектор';
+    for (const button of tabsEl.querySelectorAll<HTMLElement>('.inspector-tab')) {
+      button.classList.toggle('on', button.dataset.tab === tab);
+    }
+
+    clear(bodyEl);
+    if (multiple) {
+      renderSelection(state, selectedIds);
+      return;
+    }
+    if (!node) {
+      renderLevel(state);
+      return;
+    }
+    if (tab === 'contract') renderContract(state, node);
+    else if (tab === 'content') renderContent(state, node);
+    else if (tab === 'links') renderLinks(state, node);
+    else renderProperties(state, node);
+  }
+
+  return { render };
+}
