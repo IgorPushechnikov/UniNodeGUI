@@ -37,6 +37,19 @@
         "deterministic": { "type": "boolean" }
       }
     },
+    "task": {
+      "type": "object",
+      "description": "Статус задания для планирования (ADR-0009). У группы статус выводится из вложенных узлов и не хранится.",
+      "additionalProperties": false,
+      "required": ["status"],
+      "properties": {
+        "status": {
+          "enum": ["todo", "active", "done", "blocked"],
+          "description": "todo — не начато, active — в работе, done — готово, blocked — стоит по причине."
+        },
+        "note": { "type": "string", "description": "Фидбек: почему на этом этапе." }
+      }
+    },
     "view": {
       "type": "object",
       "additionalProperties": false,

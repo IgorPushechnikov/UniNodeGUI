@@ -14,7 +14,7 @@ const SCHEMAS = ['node', 'edges', 'level', 'project', 'presets'];
 const ROOT_NAMES = { node: 'Node', edges: 'Edge', level: 'Level', project: 'Project', presets: 'Presets' };
 const ROOT_DOCS = { node: 'Node', edges: 'EdgesDoc', level: 'Level', project: 'Project', presets: 'Presets' };
 const DEF_NAMES = { port: 'Port', contract: 'Contract', param: 'Param', position: 'Position', endpoint: 'EdgeEndpoint', camera: 'Camera', levelRef: 'LevelRef', preset: 'Preset' };
-const ENUM_NAMES = { preset: 'PresetKind', type: 'PortType', effect: 'Effect', boundary: 'Boundary' };
+const ENUM_NAMES = { preset: 'PresetKind', type: 'PortType', effect: 'Effect', boundary: 'Boundary', status: 'TaskStatus' };
 
 const pascal = (value) => value.replace(/(^|-)([a-z])/g, (_, dash, letter) => letter.toUpperCase());
 const singular = (value) => (value.endsWith('s') && value.length > 1 ? value.slice(0, -1) : value);

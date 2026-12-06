@@ -49,6 +49,13 @@ check('связь с неполным концом', validate(schemas.edges, { e
 check('камера с нулевым масштабом', validate(schemas.level, { id: 'l', name: 'L', nodes: [], camera: { x: 0, y: 0, k: 0 } }).length === 1);
 check('формат проекта', validate(schemas.project, { format: 'uninode/2', id: 'p', name: 'P', rootLevel: 'l', levels: [{ id: 'l', name: 'L', parent: null }] }).length === 1);
 
+// Задание узла (ADR-0009): статус обязателен, набор значений закрыт.
+check('узел с заданием проходит', validate(schemas.node, { ...node, task: { status: 'active' } }).length === 0);
+check('задание с заметкой проходит', validate(schemas.node, { ...node, task: { status: 'todo', note: 'ждёт курс' } }).length === 0);
+check('задание без статуса ловится', validate(schemas.node, { ...node, task: { note: 'без статуса' } }).length >= 1);
+check('неверный статус ловится', validate(schemas.node, { ...node, task: { status: 'пауза' } }).length >= 1);
+check('число вместо заметки ловится', validate(schemas.node, { ...node, task: { status: 'done', note: 5 } }).length >= 1);
+
 // Каталог пресетов: схема ловит форму, уникальность id — отдельная самопроверка.
 const presetRecord = {
   id: 'op',
