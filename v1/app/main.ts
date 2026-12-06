@@ -58,6 +58,8 @@ const store = createStore<AppState>({
   railTab: 'catalog',
   inspectorTab: 'properties',
   search: '',
+  taskFilter: '',
+  ranNode: null,
   lod: 'full',
   bookmarks: []
 });
@@ -85,6 +87,8 @@ interface AppActions {
   deleteEdge(edgeId: string): void;
   duplicateNode(nodeId: string): Promise<void>;
   insertMerge(edgeId: string): Promise<void>;
+  runNode(nodeId: string): Promise<void>;
+  clearRun(): void;
   backgroundMenu(x: number, y: number): void;
   undo(): Promise<void>;
   redo(): Promise<void>;
@@ -415,6 +419,37 @@ async function duplicateNode(nodeId: string): Promise<void> {
   overlays.toast(`Копия узла «${node.title}» — Ctrl+Z уберёт`);
 }
 
+/** Запуск узла-файла: POST /api/run, результат — в content.value узла (ADR-0009). */
+async function runNode(nodeId: string): Promise<void> {
+  const state = store.get();
+  if (!state.projectId) return;
+  protocolView.log(protocol.event('run.request', { node: nodeId }));
+  try {
+    const response = await fetch('/api/run', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ project: state.projectId, nodeId })
+    });
+    const data = await response.json() as { ok?: boolean; error?: string; value?: unknown; saved?: boolean; durationMs?: number };
+    if (!response.ok || !data.ok) throw new Error(data.error ?? `HTTP ${response.status}`);
+    const node = store.get().nodes.find((item) => item.id === nodeId);
+    if (node && data.value !== null && data.value !== undefined) {
+      commands.updateNode(nodeId, { content: { ...(node.content ?? {}), value: data.value } }, 'результат запуска');
+    }
+    store.set({ ranNode: nodeId });
+    protocolView.log(protocol.event('run.result', { node: nodeId, ms: data.durationMs, saved: data.saved === true }));
+    overlays.toast(`Готово за ${data.durationMs ?? 0} мс`, 'ok');
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    protocolView.log(protocol.error('run.result', { node: nodeId }, message));
+    overlays.toast(`Запуск не удался: ${message}`, 'err');
+  }
+}
+
+function clearRun(): void {
+  store.set({ ranNode: null });
+}
+
 async function insertMerge(edgeId: string): Promise<void> {
   const result = await commands.insertMerge(edgeId);
   if (!result.ok) {
@@ -633,6 +668,8 @@ Object.assign(actions, {
   deleteEdge,
   duplicateNode,
   insertMerge,
+  runNode,
+  clearRun,
   backgroundMenu,
   undo,
   redo,
@@ -794,6 +831,7 @@ store.subscribe((state) => {
     scene.applyStatuses();
     inspector.render();
   }
+  if (changed('ranNode') || changed('taskFilter')) scene.render();
   if (changed('railTab') || changed('search') || changed('bookmarks') || changed('issues')) rail.render();
   if (changed('inspectorTab')) inspector.render();
   if (changed('lod')) {

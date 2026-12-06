@@ -40,6 +40,8 @@ export interface IndexEntry {
   title: string;
   preset: string;
   boundary?: string | null;
+  /** Статус задания (планирование, ADR-0009); у групп — хранимый, но показывается свёртка. */
+  taskStatus?: string;
 }
 
 export interface IndexDoc {
@@ -72,6 +74,10 @@ export interface AppState {
   railTab: string;
   inspectorTab: string;
   search: string;
+  /** Фильтр сцены и поиска по статусу задания; '' — без фильтра (ADR-0009). */
+  taskFilter: string;
+  /** Узел, запущенный последним: подсветка узла и его связей до сброса. */
+  ranNode: string | null;
   lod: 'minimal' | 'compact' | 'full';
   bookmarks: string[];
 }

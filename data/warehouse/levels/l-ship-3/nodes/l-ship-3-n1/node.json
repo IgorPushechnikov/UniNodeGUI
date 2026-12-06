@@ -37,5 +37,8 @@
   "position": {
     "x": 360,
     "y": -180
+  },
+  "task": {
+    "status": "todo"
   }
 }

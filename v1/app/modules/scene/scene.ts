@@ -2,6 +2,7 @@ import { clear } from '../../lib/dom.ts';
 import { createEdgeView } from './edges.ts';
 import { portMap } from './geometry.ts';
 import { createNodeView } from './node-view.ts';
+import { taskOf } from '../task/task.ts';
 import type { AppState, Store } from '../../state.ts';
 import type { Node, Project } from '@shared/types/domain.ts';
 
@@ -63,13 +64,22 @@ export function createScene({ surface, nodesLayer, edgesLayer, emptyEl, store, a
 
     for (const edge of state.edges) {
       const view = createEdgeView(edge, ports, nodesById);
+      if (state.ranNode && (edge.from.node === state.ranNode || edge.to.node === state.ranNode)) {
+        view?.classList.add('e-ran');
+      }
       if (view) edgesLayer.append(view);
     }
 
+    const index = state.index;
+    const project = state.project;
     for (const node of state.nodes) {
+      const task = index && project ? taskOf(index, project, node) : null;
       const view = createNodeView(node, {
         status: state.statuses[node.id]?.status ?? null,
-        atoms: atoms.get(node.id) ?? null
+        atoms: atoms.get(node.id) ?? null,
+        task,
+        dim: state.taskFilter !== '' && task !== state.taskFilter,
+        ran: state.ranNode === node.id
       });
       nodesLayer.append(view);
       nodeViews.set(node.id, view);

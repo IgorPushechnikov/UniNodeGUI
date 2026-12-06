@@ -98,6 +98,7 @@ const LEVEL_ROUTE = /^\/api\/projects\/([^/]+)\/levels\/([^/]+)$/;
 const LEVELS_ROUTE = /^\/api\/projects\/([^/]+)\/levels$/;
 const TRANSACTION_ROUTE = /^\/api\/projects\/([^/]+)\/transaction$/;
 const BACKUP_ROUTE = /^\/api\/projects\/([^/]+)\/backup$/;
+const RUN_ROUTE = /^\/api\/run$/;
 const INDEX_ROUTE = /^\/api\/projects\/([^/]+)\/index$/;
 const PROJECT_ROUTE = /^\/api\/projects\/([^/]+)$/;
 
@@ -341,7 +342,186 @@ async function putSettings(response, body) {
   sendJson(response, 200, { ok: true });
 }
 
-let match = pathname.match(BACKUP_ROUTE);
+// ------------------------------------------------------------
+// Запуск узла-файла (ADR-0009): preset=lua, код из node_files.
+// Обвязка подаёт inbox, собирает outbox и печатает его JSON-ом
+// после маркера; всё до маркера — собственный вывод скрипта.
+// ------------------------------------------------------------
+
+const RUN_TIMEOUT_MS = 10_000;
+const RUN_MARKER = '---POTOK-RESULT---';
+
+function findLua() {
+  const candidates = [];
+  if (process.env.LUA_BIN) candidates.push(process.env.LUA_BIN);
+  if (process.env.LOCALAPPDATA) candidates.push(join(process.env.LOCALAPPDATA, 'Programs', 'Lua', 'bin', 'lua.exe'));
+  candidates.push('lua');
+  for (const candidate of candidates) {
+    if (candidate === 'lua' || existsSync(candidate)) return candidate;
+  }
+  return null;
+}
+
+function luaQuote(text) {
+  return `"${text.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\r/g, '\\r').replace(/\n/g, '\\n').replace(/\t/g, '\\t')}"`;
+}
+
+/** Значение JSON в литерал таблицы Lua — для передачи inbox без внешних библиотек. */
+function luaLiteral(value) {
+  if (value === null || value === undefined) return 'nil';
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : 'nil';
+  if (typeof value === 'boolean') return value ? 'true' : 'false';
+  if (typeof value === 'string') return luaQuote(value);
+  if (Array.isArray(value)) return `{${value.map(luaLiteral).join(',')}}`;
+  if (typeof value === 'object') {
+    const parts = Object.entries(value).map(([key, item]) => `[${luaQuote(String(key))}] = ${luaLiteral(item)}`);
+    return `{${parts.join(',')}}`;
+  }
+  return 'nil';
+}
+
+const LUA_OUTBOX_SER = `local __ser
+__ser = function(v)
+  local t = type(v)
+  if t == 'nil' then return 'null' end
+  if t == 'boolean' then return tostring(v) end
+  if t == 'number' then
+    if v ~= v or v == math.huge or v == -math.huge then return 'null' end
+    return string.format('%.14g', v)
+  end
+  if t == 'string' then
+    return '"' .. v:gsub('[\\\\"%c]', { ['\\\\'] = '\\\\\\\\', ['"'] = '\\\\"', ['\\n'] = '\\\\n', ['\\r'] = '\\\\r', ['\\t'] = '\\\\t' }) .. '"'
+  end
+  if t == 'table' then
+    local n = 0
+    for _ in pairs(v) do n = n + 1 end
+    if n == 0 then return '[]' end
+    local isArr = true
+    for k in pairs(v) do
+      if type(k) ~= 'number' or k < 1 or k > n or k % 1 ~= 0 then isArr = false break end
+    end
+    local parts = {}
+    if isArr then
+      for i = 1, n do parts[i] = __ser(v[i]) end
+      return '[' .. table.concat(parts, ',') .. ']'
+    end
+    for k, val in pairs(v) do parts[#parts + 1] = __ser(tostring(k)) .. ':' .. __ser(val) end
+    return '{' .. table.concat(parts, ',') .. '}'
+  end
+  return '"<' .. t .. '>"'
+end`;
+
+function buildHarness(code, inputs) {
+  return [
+    '-- обвязка ПОТОКа: генерируется на каждый запуск, не часть кода узла',
+    LUA_OUTBOX_SER,
+    `local __print = print`,
+    `inbox = ${luaLiteral(Array.isArray(inputs) ? inputs : [])}`,
+    `outbox = {}`,
+    `local __ok, __err = pcall(function()`,
+    code,
+    `end)`,
+    `__print('${RUN_MARKER}')`,
+    `if __ok then`,
+    `  __print(__ser(outbox))`,
+    `else`,
+    `  __print('ERROR: ' .. tostring(__err))`,
+    `  os.exit(1)`,
+    `end`
+  ].join('\n');
+}
+
+function runProcess(exe, args, cwd, timeoutMs) {
+  return new Promise((resolve) => {
+    const child = spawn(exe, args, { cwd, windowsHide: true });
+    let stdout = '';
+    let stderr = '';
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      child.kill();
+    }, timeoutMs);
+    child.stdout.on('data', (chunk) => { stdout += chunk; });
+    child.stderr.on('data', (chunk) => { stderr += chunk; });
+    child.on('error', (err) => {
+      clearTimeout(timer);
+      resolve({ ok: false, error: err.message, stdout, stderr });
+    });
+    child.on('close', (exitCode) => {
+      clearTimeout(timer);
+      resolve({ ok: !timedOut && exitCode === 0, timedOut, exitCode, stdout, stderr });
+    });
+  });
+}
+
+/** POST /api/run { project, nodeId, inputs? } — исполнить узел-файл и записать результат. */
+async function handleRun(response, body) {
+  const project = String(body.project ?? '');
+  const nodeId = String(body.nodeId ?? '');
+  if (!NAME.test(project)) return fail(response, 400, `недопустимый проект: ${project}`);
+  if (!hasDb(project)) return fail(response, 404, `проекта ${project} нет`);
+  const db = getDb(project);
+
+  const node = getNodeDoc(db, nodeId);
+  if (!node) return fail(response, 404, `узла ${nodeId} нет`);
+  if (node.preset === 'ai') return fail(response, 400, 'внешний вызов (ai) не запускается из приложения — только из своей среды');
+  if (node.preset !== 'lua') return fail(response, 400, `запуск поддерживает только узлы-файлы (preset=lua), получен «${node.preset}»`);
+  const entry = node.content?.entry;
+  if (!entry) return fail(response, 400, 'у узла не указан файл запуска (content.entry)');
+  const file = getContentFile(db, nodeId, entry.replace(/^content\//, ''));
+  if (!file) return fail(response, 404, `файла ${entry} нет в узле`);
+
+  const lua = findLua();
+  if (!lua) return fail(response, 500, 'не найден интерпретатор Lua — задайте переменную окружения LUA_BIN');
+
+  const runDir = join(root, '.cache', 'run');
+  await mkdir(runDir, { recursive: true });
+  const safe = `${project}--${nodeId}`.replace(/[^A-Za-z0-9_-]/g, '_');
+  const harnessFile = join(runDir, `${safe}.lua`);
+  await writeFile(harnessFile, buildHarness(String(file.content), body.inputs), 'utf8');
+
+  const started = Date.now();
+  const result = await runProcess(lua, [harnessFile], runDir, RUN_TIMEOUT_MS);
+  const durationMs = Date.now() - started;
+
+  const markerAt = result.stdout.indexOf(RUN_MARKER);
+  const log = (markerAt >= 0 ? result.stdout.slice(0, markerAt) : result.stdout).trim();
+  const tail = markerAt >= 0 ? result.stdout.slice(markerAt + RUN_MARKER.length).trim() : '';
+
+  if (result.timedOut) return fail(response, 504, `превышено время исполнения (${RUN_TIMEOUT_MS / 1000} с)`);
+  if (result.error) return sendJson(response, 500, { ok: false, error: `Lua не запустился: ${result.error}`, log });
+  if (result.exitCode !== 0) {
+    const message = tail.replace(/^ERROR: /, '') || result.stderr.trim() || `код выхода ${result.exitCode}`;
+    return sendJson(response, 500, { ok: false, error: `ошибка исполнения: ${message}`, log });
+  }
+
+  let value = null;
+  try {
+    value = tail ? JSON.parse(tail) : null;
+  } catch {
+    return sendJson(response, 500, { ok: false, error: `результат не разобран: ${tail.slice(0, 200)}`, log });
+  }
+
+  let saved = false;
+  if (value !== null) {
+    // Точечная правка значения: putNode пересоздаёт порты, параметры и
+    // node_files, а при запуске менять нужно только результат (value).
+    const link = db.prepare('SELECT level_id FROM level_nodes WHERE node_id = ?').get(nodeId);
+    if (link) {
+      db.prepare('UPDATE nodes SET value = ? WHERE node_id = ?').run(JSON.stringify(value), nodeId);
+      saved = true;
+    }
+  }
+
+  sendJson(response, 200, { ok: true, log, value, saved, durationMs, lua });
+}
+
+  if (pathname === '/api/run') {
+    if (request.method !== 'POST') return fail(response, 405, 'запуск: поддерживается POST');
+    return handleRun(response, await readBody(request));
+  }
+
+  let match = pathname.match(BACKUP_ROUTE);
   if (match) {
     if (request.method !== 'POST') return fail(response, 405, 'резервная копия: поддерживается POST');
     return handleBackup(response, match[1]);

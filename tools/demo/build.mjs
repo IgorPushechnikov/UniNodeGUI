@@ -38,6 +38,16 @@ function buildDomain(domain, domainIndex, rng, levels, manifest) {  const domain
     manifest.push({ id: levelId, name: title, parent: domainLevelId, ownerNode: groupId, atoms: child.atoms });
     atoms += child.atoms;
 
+    // План работ (ADR-0009): первый процесс домена готов, второй в работе,
+    // остальные не начаты. Статусы — только у рабочих узлов; группы
+    // показывают свёртку, границы и заметки в плане не участвуют.
+    const planStatus = index === 0 ? 'done' : index === 1 ? 'active' : 'todo';
+    for (const node of child.nodes) {
+      if (node.preset === 'lua' || node.preset === 'op' || node.preset === 'ai') {
+        node.task = { status: planStatus };
+      }
+    }
+
     const group = makeNode(groupId, title, 'group');
     group.childLevel = levelId;
     group.contract = portsOf(child.nodes);

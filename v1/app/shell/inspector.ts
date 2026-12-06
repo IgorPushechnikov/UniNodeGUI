@@ -5,7 +5,8 @@ import { syncContract } from '@shared/facade/index';
 import type { ContractStatus } from '@shared/facade/index';
 import type { AppState, Store } from '../state.ts';
 import type { Commands } from '../modules/edit/commands.ts';
-import type { Contract, Effect, Node, Port, PortType, PresetKind } from '@shared/types/domain.ts';
+import type { Contract, Effect, Node, NodeTask, Port, PortType, PresetKind, TaskStatus } from '@shared/types/domain.ts';
+import { TASK_GLYPH, TASK_LABEL, TASK_STATUSES, isTaskStatus, taskOf } from '../modules/task/task.ts';
 
 const KIND_LABEL: Record<string, string> = {
   added: 'добавлен',
@@ -96,6 +97,40 @@ function value(text: string, mono = false): HTMLElement {
   return htmlEl('div', { class: `value${mono ? ' mono' : ''}` }, text);
 }
 
+/** Плашка сведённого статуса группы — только для чтения, правится у вложенных узлов. */
+function taskChip(state: AppState, node: Node): HTMLElement {
+  const status = state.index && state.project ? taskOf(state.index, state.project, node) : null;
+  if (!status) return value('вложенных узлов с заданиями нет');
+  return htmlEl('span', { class: `status-chip tk-${status}` }, `${TASK_GLYPH[status]} ${TASK_LABEL[status]} (сведение)`);
+}
+
+/** Редактор задания у атома: выбор статуса и заметка; пустой статус снимает задание. */
+function taskEditor(node: Node, onCommit: (task: NodeTask | undefined) => void): HTMLElement {
+  const current = isTaskStatus(node.task?.status) ? node.task.status : '';
+  const select = editSelect(
+    [['', '— нет —'], ...TASK_STATUSES.map((s) => [s, `${TASK_GLYPH[s]} ${TASK_LABEL[s]}`] as [string, string])],
+    current,
+    (next) => {
+      if (next === '') {
+        onCommit(undefined);
+        return;
+      }
+      onCommit({ status: next as TaskStatus, note: node.task?.note });
+    }
+  );
+  const note = htmlEl('textarea', { class: 'edit', rows: 2 }) as HTMLTextAreaElement;
+  note.value = node.task?.note ?? '';
+  note.addEventListener('change', () => {
+    const text = note.value.trim();
+    if (!isTaskStatus(current) || text === (node.task?.note ?? '')) return;
+    onCommit({ status: current, note: text });
+  });
+  const wrap = htmlEl('div', { class: 'task-edit' }, select, note);
+  wrap.style.display = 'grid';
+  wrap.style.gap = '4px';
+  return wrap;
+}
+
 function cell(number: number, label: string): HTMLElement {
   return htmlEl('div', { class: 'cell' }, htmlEl('b', {}, fmt(number)), htmlEl('span', {}, label));
 }
@@ -127,6 +162,8 @@ export interface InspectorActions {
   toggleBookmark(levelId: string | null): void;
   select(nodeId: string | null): void;
   groupSelection(ids: string[]): void;
+  runNode(nodeId: string): Promise<void>;
+  clearRun(): void;
   commands: Commands;
   contractChanged?(): void;
   toast?(message: string, kind?: string): void;
@@ -212,6 +249,12 @@ export function createInspector({ titleEl, tabsEl, bodyEl, store, actions }: Ins
         editText(node.content?.note ?? '', (note) => update({ content: { ...node.content, note } }, 'заметка узла'), {
           multiline: true
         })
+      ),
+      field(
+        'Задание',
+        node.childLevel
+          ? taskChip(state, node)
+          : taskEditor(node, (task) => update({ task }, task ? `статус: ${task.status}` : 'статус снят'))
       ),
       field('Позиция', value(`${Math.round(node.position.x)}, ${Math.round(node.position.y)}`, true)),
       htmlEl('div', { class: 'muted' }, 'Enter или уход из поля сохраняет правку. Ctrl+Z отменяет.')
@@ -400,6 +443,14 @@ export function createInspector({ titleEl, tabsEl, bodyEl, store, actions }: Ins
     }
     if (content.runtime) bodyEl.append(field('Среда', value(content.runtime, true)));
     if (content.entry) bodyEl.append(field('Файл', value(content.entry, true)));
+    if (node.preset === 'lua' && content.entry) {
+      const run = htmlEl('button', { class: 'btn-run', type: 'button' }, 'Запустить');
+      run.addEventListener('click', () => void actions.runNode(node.id));
+      const reset = htmlEl('button', { class: 'btn-run quiet', type: 'button' }, 'Снять подсветку');
+      reset.addEventListener('click', () => actions.clearRun());
+      const row = htmlEl('div', { class: 'run-row' }, run, reset);
+      bodyEl.append(field('Запуск', row));
+    }
     if ('value' in content) bodyEl.append(field('Значение', value(JSON.stringify(content.value), true)));
     if (content.note) bodyEl.append(field('Заметка', htmlEl('div', { class: 'note-box' }, content.note)));
     if (node.childLevel) bodyEl.append(field('Вложенный уровень', value(node.childLevel, true)));

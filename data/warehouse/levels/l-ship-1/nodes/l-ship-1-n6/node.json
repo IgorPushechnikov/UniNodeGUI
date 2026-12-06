@@ -35,5 +35,8 @@
   "position": {
     "x": 680,
     "y": 0
+  },
+  "task": {
+    "status": "done"
   }
 }
