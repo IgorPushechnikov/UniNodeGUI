@@ -6,7 +6,7 @@ import type { ContractStatus } from '@shared/facade/index';
 import type { AppState, Store } from '../state.ts';
 import type { Commands } from '../modules/edit/commands.ts';
 import { dbCatalog, contractForTable, patchWithField, patchWithTable, templateItem } from '../modules/edit/db-templates.ts';
-import type { Contract, Effect, Node, NodeTask, Port, PortType, PresetKind, TaskStatus } from '@shared/types/domain.ts';
+import type { Contract, Effect, Field, Node, NodeTask, Port, PortType, PresetKind, TaskStatus } from '@shared/types/domain.ts';
 import { TASK_GLYPH, TASK_LABEL, TASK_STATUSES, isTaskStatus, taskOf } from '../modules/task/task.ts';
 
 const KIND_LABEL: Record<string, string> = {
@@ -197,6 +197,8 @@ export interface InspectorActions {
   groupSelection(ids: string[]): void;
   runNode(nodeId: string): Promise<void>;
   clearRun(): void;
+  /** Правка содержимого узла (скрипт, DDL): PUT файла в node_files. */
+  saveContent(nodeId: string, entry: string, text: string): Promise<void>;
   openPreview(nodeId: string): void;
   commands: Commands;
   contractChanged?(): void;
@@ -244,28 +246,76 @@ export function createInspector({ titleEl, tabsEl, bodyEl, store, actions }: Ins
     );
   }
 
-  /** Секция «Конструктор БД» на карточке таблицы: правка полей из шаблонов.
+  /** Секция «Конструктор БД» на карточке таблицы: правка полей по месту.
+   *  Имя — вводом, тип — выбором из родных типов SQLite, PK и FK — флажками.
    *  Правки применяются к карточке (поля + контракт); DDL в node_files
    *  обновится при следующей пересборке карты, записи в живую базу нет. */
-  function renderDbConstructor(node: Node, update: (patch: Partial<Node>, label: string) => Promise<unknown>): void {
+  function renderDbConstructor(
+    state: AppState,
+    node: Node,
+    update: (patch: Partial<Node>, label: string) => Promise<unknown>
+  ): void {
     const catalog = dbCatalog();
     if (!catalog) return;
     const fields = node.fields ?? [];
 
+    const applyFields = (next: Field[], label: string): void => {
+      update({ fields: next, contract: contractForTable(node.id, next) }, label);
+    };
+
+    // Цели FK — другие таблицы каталога данных этого уровня.
+    const fkTargets: [string, string][] = [
+      ['', '—'],
+      ...state.nodes
+        .filter((item) => item.role === 'data' && item.fields && item.id !== node.id)
+        .map((item) => [item.title, item.title] as [string, string])
+    ];
+
     const rows = fields.map((f, index) => {
-      const mark = f.pk ? '⚿' : f.fk ? '→' : '·';
+      const rename = htmlEl('input', { class: 'edit dbf-name', value: f.name, title: 'имя поля' }) as HTMLInputElement;
+      rename.addEventListener('change', () => {
+        if (rename.value === f.name || !rename.value.trim()) return;
+        const next = fields.map((field, i) => (i === index ? { ...field, name: rename.value.trim() } : field));
+        applyFields(next, `поле ${f.name} → ${rename.value.trim()}`);
+      });
+
+      const types = ['INTEGER', 'TEXT', 'REAL', 'NUMERIC', 'BLOB'];
+      const typeOptions: [string, string][] = (types.includes(f.type) ? types : [...types, f.type]).map(
+        (type) => [type, type] as [string, string]
+      );
+      const retype = editSelect(typeOptions, f.type, (type) => {
+        const next = fields.map((field, i) => (i === index ? { ...field, type } : field));
+        applyFields(next, `тип ${f.name}: ${type}`);
+      });
+      retype.classList.add('dbf-type');
+
+      const pk = htmlEl('input', { type: 'checkbox', title: 'первичный ключ (⚿)' }) as HTMLInputElement;
+      pk.checked = f.pk ?? false;
+      pk.addEventListener('change', () => {
+        const next = fields.map((field, i) => {
+          if (i !== index) return field;
+          const { pk: _pk, ...rest } = field;
+          return pk.checked ? { ...rest, pk: true } : rest;
+        });
+        applyFields(next, `${f.name}: ${pk.checked ? 'ключ' : 'не ключ'}`);
+      });
+
+      const fk = editSelect(fkTargets, f.fk ?? '', (target) => {
+        const next = fields.map((field, i) => {
+          if (i !== index) return field;
+          const { fk: _fk, ...rest } = field;
+          return target ? { ...rest, fk: target } : rest;
+        });
+        applyFields(next, `${f.name}: ${target ? `ссылка на ${target}` : 'без ссылки'}`);
+      });
+      fk.classList.add('dbf-type');
+
       const remove = htmlEl('button', { class: 'pbtn', type: 'button', title: `убрать поле ${f.name}` }, '×');
       remove.addEventListener('click', () => {
-        const next = fields.filter((_, i) => i !== index);
-        update({ fields: next, contract: contractForTable(node.id, next) }, `поле ${f.name} убрано`);
+        applyFields(fields.filter((_, i) => i !== index), `поле ${f.name} убрано`);
       });
-      return htmlEl(
-        'div',
-        { class: 'dbfield' },
-        htmlEl('span', { class: 'mono' }, `${mark} ${f.name}`),
-        htmlEl('span', { class: 'muted' }, f.type),
-        remove
-      );
+
+      return htmlEl('div', { class: 'dbfield' }, rename, retype, pk, fk, remove);
     });
 
     const fieldOptions = (catalog.categories.find((category) => category.id === 'field')?.items ?? []).map(
@@ -320,7 +370,7 @@ export function createInspector({ titleEl, tabsEl, bodyEl, store, actions }: Ins
     if (node.preset === 'source' && node.role) {
       bodyEl.append(field('Роль', value(ROLE_LABEL[node.role] ?? node.role, true)));
     }
-    if (node.role === 'data' && node.fields) renderDbConstructor(node, update);
+    if (node.role === 'data' && node.fields) renderDbConstructor(state, node, update);
     bodyEl.append(
       field('Название', editText(node.title, (title) => update({ title }, 'новое имя узла'))),
       field('Идентификатор', value(node.id, true)),
@@ -555,15 +605,44 @@ export function createInspector({ titleEl, tabsEl, bodyEl, store, actions }: Ins
     if (node.childLevel) bodyEl.append(field('Вложенный уровень', value(node.childLevel, true)));
     if (!content.entry || !state.projectId || !state.levelId) return;
 
+    // Редактор содержимого: lua-скрипт, DDL, html — текст в node_files,
+    // сохранение через очередь записи (Ctrl+Enter или кнопка).
     const token = contentToken;
-    const box = htmlEl('div', { class: 'note-box' }, 'загрузка…');
-    bodyEl.append(field('Файл содержимого', box));
+    const box = htmlEl('textarea', { class: 'edit mono content-edit', spellcheck: 'false' }) as HTMLTextAreaElement;
+    box.rows = 12;
+    const save = htmlEl('button', { class: 'btn-run', type: 'button' }, 'Сохранить') as HTMLButtonElement;
+    save.disabled = true;
+    const commit = (): void => {
+      if (save.disabled) return;
+      save.disabled = true;
+      void actions.saveContent(node.id, content.entry ?? '', box.value);
+    };
+    box.addEventListener('input', () => {
+      save.disabled = false;
+    });
+    save.addEventListener('click', commit);
+    box.addEventListener('keydown', (event) => {
+      if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') commit();
+    });
+    const wrap = htmlEl('div', { class: 'content-wrap' }, box, save);
+    if (node.role === 'data' && node.fields) {
+      wrap.append(
+        htmlEl('div', { class: 'muted' }, 'Структуру таблицы удобнее править в «Конструкторе БД» на вкладке «Свойства»; правки DDL текстом живут в файле узла.')
+      );
+    }
+    bodyEl.append(field('Файл содержимого', wrap));
     loadText(paths.content(state.projectId, state.levelId, node.id, content.entry))
       .then((text) => {
-        if (token === contentToken) box.textContent = text;
+        if (token === contentToken) {
+          box.value = text;
+          save.disabled = true;
+        }
       })
       .catch((error) => {
-        if (token === contentToken) box.textContent = `не прочитан: ${error instanceof Error ? error.message : String(error)}`;
+        if (token === contentToken) {
+          box.value = `не прочитан: ${error instanceof Error ? error.message : String(error)}`;
+          box.disabled = true;
+        }
       });
   }
 

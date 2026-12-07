@@ -371,6 +371,29 @@ export function getContentFile(db, nodeId, fileName) {
   return row ?? null;
 }
 
+/** PUT содержимого узла: upsert файла в node_files. Правит только текст
+ *  файла; поля узла не затрагиваются. Имя файла уже проверено маршрутом. */
+export function putContentFile(db, nodeId, fileName, content) {
+  const ext = `.${fileName.split('.').pop() ?? ''}`;
+  const mime = {
+    '.lua': 'text/plain; charset=utf-8',
+    '.sql': 'text/plain; charset=utf-8',
+    '.html': 'text/html; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.js': 'text/javascript; charset=utf-8',
+    '.ts': 'text/plain; charset=utf-8',
+    '.json': 'application/json; charset=utf-8',
+    '.md': 'text/markdown; charset=utf-8'
+  }[ext] ?? 'text/plain; charset=utf-8';
+  inTransaction(db, () => {
+    db.prepare(
+      `INSERT INTO node_files (node_id, name, mime, content, sha256) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (node_id, name) DO UPDATE SET mime = excluded.mime, content = excluded.content`
+    ).run(nodeId, fileName, mime, content, null);
+  });
+  return { name: fileName, mime };
+}
+
 // ------------------------------------------------------------
 // Журнал прогонов (ADR-0009): запись при каждом запуске узла-файла
 // ------------------------------------------------------------

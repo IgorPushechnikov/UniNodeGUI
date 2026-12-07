@@ -94,6 +94,7 @@ interface AppActions {
   insertMerge(edgeId: string): Promise<void>;
   runNode(nodeId: string): Promise<void>;
   clearRun(): void;
+  saveContent(nodeId: string, entry: string, text: string): Promise<void>;
   openPreview(nodeId: string): void;
   closePreview(): void;
   backgroundMenu(x: number, y: number): void;
@@ -765,6 +766,17 @@ Object.assign(actions, {
   insertMerge,
   runNode,
   clearRun,
+  saveContent: async (nodeId: string, entry: string, text: string) => {
+    const state = store.get();
+    if (!state.projectId || !state.levelId) return;
+    const outcome = await saver.content(state.projectId, state.levelId, nodeId, entry, text);
+    if (!outcome.ok) {
+      overlays.toast(`Содержимое не сохранено: ${outcome.error ?? 'неизвестная ошибка'}`, 'warn');
+      return;
+    }
+    protocolView.log(protocol.event('edit.content', { node: nodeId, entry }));
+    overlays.toast('Содержимое сохранено');
+  },
   openPreview,
   closePreview,
   backgroundMenu,
