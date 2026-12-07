@@ -1,4 +1,5 @@
 import { readdir, readFile, stat, rm } from 'node:fs/promises';
+import { DatabaseSync } from 'node:sqlite';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createDatabase, writeProject, readProject } from './sqlite-docs.mjs';
@@ -517,6 +518,146 @@ for (const item of manifests) {
     files: filesPayload.splice(0, filesPayload.length)
   });
 }
+
+// ------------------------------------------------------------
+// Узлы данных: файл SQLite = база данных. Схема читается из живого файла
+// (обратный инжиниринг, как pgAdmin ERD) — до пересоздания uninode-gui.db:
+// у пересозданного файла та же схема шаблона, но читать до rm надёжнее.
+// ------------------------------------------------------------
+
+const dataDbs = [];
+{
+  let entries = [];
+  try {
+    entries = await readdir(join(ROOT, 'data'));
+  } catch {}
+  for (const name of entries.filter((item) => item.endsWith('.db') && !item.startsWith('tmp-')).sort()) {
+    const reader = new DatabaseSync(join(ROOT, 'data', name), { readOnly: true });
+    const tables = reader.prepare("SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all()
+      .map((row) => ({
+        name: row.name,
+        sql: row.sql,
+        columns: reader.prepare(`PRAGMA table_info(${JSON.stringify(row.name)})`).all()
+          .map((col) => ({ name: col.name, type: col.type, pk: col.pk > 0 })),
+        fks: reader.prepare(`PRAGMA foreign_key_list(${JSON.stringify(row.name)})`).all()
+          .map((fk) => ({ from: fk.from, to: fk.to, table: fk.table }))
+      }));
+    const views = reader.prepare("SELECT name, sql FROM sqlite_master WHERE type = 'view' ORDER BY name").all();
+    reader.close();
+    dataDbs.push({ name, tables, views });
+  }
+}
+
+const dbNodeId = (file) => `data-${file.name.replace(/\.db$/, '')}`;
+const dbLevelId = (file) => `l-data-${file.name.replace(/\.db$/, '')}`;
+
+// Раскрытие узла БД: уровень с таблицами-карточками (DDL в node_files,
+// как в окне схемы данных Access) и FK-связями от родителя к потомку.
+for (const file of dataDbs) {
+  const nodeId = dbNodeId(file);
+  const childId = dbLevelId(file);
+  const tableNodes = [];
+  const tableEdges = [];
+  const portByTable = new Map();
+
+  for (const [index, table] of file.tables.entries()) {
+    const id = `${nodeId}--${table.name}`;
+    const pkColumns = table.columns.filter((col) => col.pk);
+    const outPorts = pkColumns.length > 0
+      ? pkColumns.map((col, i) => ({ id: `${id}-o${i + 1}`, name: col.name, type: 'any' }))
+      : [{ id: `${id}-o1`, name: 'строки', type: 'any' }];
+    const fkColumns = [...new Set(table.fks.map((fk) => fk.from))];
+    const inPorts = fkColumns.map((col, i) => ({ id: `${id}-i${i + 1}`, name: col, type: 'any' }));
+    portByTable.set(table.name, { id, outPorts, inPorts, pkColumns, fkColumns });
+
+    tableNodes.push({
+      id,
+      title: table.name,
+      preset: 'source',
+      role: 'data',
+      contract: { in: inPorts, out: outPorts },
+      content: {
+        entry: `content/${table.name}.sql`,
+        note: `таблица; полей: ${table.columns.length}${table.fks.length ? `, ссылок: ${table.fks.length}` : ''}`
+      },
+      behavior: { effect: 'pure', deterministic: true },
+      view: { icon: '▦', color: 'const' },
+      position: { x: 120 + (index % 4) * 230, y: 160 + Math.floor(index / 4) * 150 }
+    });
+    filesPayload.push({ nodeId: id, name: `${table.name}.sql`, mime: 'text/plain', content: `${table.sql};` });
+  }
+
+  // FK: от родителя (колонка PK) к потомку (колонка FK) — поток «строки родителя
+  // питают ссылку потомка». Порт потомка ищется по колонке FK.
+  for (const table of file.tables) {
+    const child = portByTable.get(table.name);
+    for (const fk of table.fks) {
+      const parent = portByTable.get(fk.table);
+      // Самоссылка (levels.parent_id → levels) не рисуется: связь узла с собой.
+      if (!parent || !child || parent.id === child.id) continue;
+      const inPort = child.inPorts.find((port) => port.name === fk.from);
+      const outPort = parent.outPorts.find((port) => port.name === fk.to) ?? parent.outPorts[0];
+      if (!inPort || !outPort) continue;
+      tableEdges.push({
+        id: `e-${parent.id}-${child.id}-${fk.from}`,
+        from: { node: parent.id, port: outPort.id },
+        to: { node: child.id, port: inPort.id }
+      });
+    }
+  }
+
+  // Представления — узлы без связей: SQL в node_files, читается в инспекторе.
+  const viewNodes = file.views.map((view, index) => ({
+    id: `${nodeId}--${view.name}`,
+    title: view.name,
+    preset: 'source',
+    role: 'data',
+    contract: { in: [], out: [] },
+    content: { entry: `content/${view.name}.sql`, note: 'представление' },
+    behavior: { effect: 'read', deterministic: true },
+    view: { icon: '▥', color: 'note' },
+    position: { x: 120 + index * 230, y: 620 }
+  }));
+  for (const view of file.views) {
+    filesPayload.push({ nodeId: `${nodeId}--${view.name}`, name: `${view.name}.sql`, mime: 'text/plain', content: `${view.sql};` });
+  }
+
+  levels.push({
+    level: { id: childId, name: `БД ${file.name}`, parent: 'l-modules', ownerNode: nodeId, nodes: [...tableNodes, ...viewNodes].map((node) => node.id), camera: { x: 0, y: 0, k: 0.85 } },
+    nodes: [...tableNodes, ...viewNodes],
+    edges: tableEdges,
+    files: filesPayload.splice(0, filesPayload.length)
+  });
+}
+
+// Узлы БД на корне, правым столбцом от модулей; ref-связи — из модулей,
+// чей код реально упоминает файл хранилища.
+const dataX = 360 + orderedGroups.length * 360;
+dataDbs.forEach((file, index) => {
+  const nodeId = dbNodeId(file);
+  rootNodes.push({
+    id: nodeId,
+    title: file.name,
+    preset: 'source',
+    role: 'data',
+    contract: { in: [], out: [{ id: `${nodeId}-o1`, name: 'база', type: 'any' }] },
+    content: { note: `SQLite-хранилище: таблиц ${file.tables.length}, представлений ${file.views.length}` },
+    behavior: { effect: 'pure', deterministic: true },
+    view: { icon: '▤', color: 'const' },
+    childLevel: dbLevelId(file),
+    position: { x: dataX, y: index % 2 === 0 ? -65 : 65 }
+  });
+  for (const [moduleId, files] of filesByModule) {
+    if (!files.some((f) => f.text.includes(file.name))) continue;
+    rootEdges.push({
+      id: `r-${moduleId}-${nodeId}`,
+      from: { node: moduleId },
+      to: { node: nodeId },
+      kind: 'ref',
+      label: 'работает с хранилищем'
+    });
+  }
+});
 
 const rootLevel = {
   id: 'l-modules',

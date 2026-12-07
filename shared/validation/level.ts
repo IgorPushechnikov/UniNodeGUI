@@ -34,6 +34,15 @@ function checkBoundaries(level: Level, nodes: Node[], issues: Issue[]): void {
     return;
   }
 
+  // Уровень-каталог (раскрытие узла данных): карточки таблиц без потока
+  // исполнения, вход/выход не требуются и не должны появляться.
+  if (nodes.length > 0 && nodes.every((node) => node.role === 'data')) {
+    if (inNode || outNode) {
+      issues.push(issue('boundary.forbidden', 'error', 'У уровня-каталога данных не бывает граничных узлов'));
+    }
+    return;
+  }
+
   if (!inNode) issues.push(issue('boundary.in.missing', 'error', 'В уровне нет узла входа'));
   if (!outNode) issues.push(issue('boundary.out.missing', 'error', 'В уровне нет узла выхода'));
   if (inNode && inNode.contract.in.length > 0) {
@@ -138,7 +147,9 @@ function checkGroups(nodes: Node[], levelIds: Set<string>, issues: Issue[]): voi
     if (isGroup && !node.childLevel) {
       issues.push(issue('group.childless', 'warn', `Группа «${node.title}» не имеет вложенного уровня`, { node: node.id }));
     }
-    if (!isGroup && node.childLevel) {
+    // Файловый узел с вложенным уровнем — легитимно: узел БД раскрывается
+    // в уровень таблиц (роль data). Остальные пресеты — подозрительны.
+    if (!isGroup && node.childLevel && node.preset !== 'source') {
       issues.push(issue('group.preset', 'warn', `Узел «${node.title}» имеет вложенный уровень, но не помечен как группа`, { node: node.id }));
     }
     if (node.preset === 'boundary' && node.childLevel) {
