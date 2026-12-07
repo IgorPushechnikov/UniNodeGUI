@@ -78,7 +78,7 @@ socket.addEventListener('message', (event) => {
     consoleErrors.push(message.params.exceptionDetails.exception?.description ?? 'исключение');
   }
   if (message.method === 'Log.entryAdded' && message.params.entry.level === 'error') {
-    consoleErrors.push(message.params.entry.text);
+    consoleErrors.push(message.params.entry.text + " @ " + (message.params.entry.url ?? "?"));
   }
   const resolve = waiting.get(message.id);
   if (!resolve) return;
@@ -140,8 +140,8 @@ try {
   await send('Page.enable');
   await send('Runtime.enable');
   await send('Log.enable');
-  await waitFor(`document.querySelectorAll('.node').length === 9`, 'корневой уровень');
-  check('корень: 9 узлов', true);
+  await waitFor(`document.querySelectorAll('.node').length === 10`, 'корневой уровень');
+  check('корень: 10 узлов', true);
   const projectName = await evaluate(`document.getElementById('project-name').textContent`);
   check('имя проекта в шапке', projectName === 'Приложение «Склад»', projectName);
   const total = await evaluate(
@@ -206,7 +206,7 @@ try {
 
   await evaluate(`document.querySelector('[data-id="l-root-g5"]') || null`);
   await evaluate(`document.querySelector('.crumb').click()`);
-  await waitFor(`document.querySelectorAll('.node').length === 9`, 'возврат на корень');
+  await waitFor(`document.querySelectorAll('.node').length === 10`, 'возврат на корень');
   await evaluate(`document.querySelector('[data-id="l-root-g5"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))`);
   await waitFor(`document.getElementById('inspector-title').textContent === 'Инвентаризация'`, 'узел с нарушенным контрактом');
   await evaluate(`[...document.querySelectorAll('.inspector-tab')].find(b => b.dataset.tab === 'contract').click()`);
@@ -261,7 +261,7 @@ try {
   check('объединение собирает потоки', mergeInputs >= 2, `входов ${mergeInputs}`);
 
   await evaluate(`history.pushState({}, '', '?project=warehouse&level=l-root'); dispatchEvent(new PopStateEvent('popstate'))`);
-  await waitFor(`document.querySelectorAll('.node').length === 9`, 'возврат на корень');
+  await waitFor(`document.querySelectorAll('.node').length === 10`, 'возврат на корень');
 
   await evaluate(`const s = document.getElementById('search'); s.value = 'штрихкод'; s.dispatchEvent(new Event('input', { bubbles: true }))`);
   await waitFor(`document.querySelectorAll('#rail-body .hit').length > 0`, 'поиск');
@@ -353,6 +353,31 @@ try {
   })();
   check('высота протокола запомнена', typeof saved === 'number' && Math.abs(saved - protocolAfter) < 2, `${saved}`);
 
+  await evaluate(`history.pushState({}, '', '?project=warehouse&level=l-root'); dispatchEvent(new PopStateEvent('popstate'))`);
+  await waitFor(`document.querySelectorAll('.node').length === 10`, 'корень для предпросмотра');
+  await evaluate(`window.uninode.actions.openPreview('l-root-z2')`);
+  await waitFor(`!document.getElementById('preview').hidden`, 'панель предпросмотра');
+  await waitFor(`document.getElementById('preview-frame').contentDocument?.querySelector('h1') !== null`, 'страница в iframe');
+  const h1 = await evaluate(`document.getElementById('preview-frame').contentDocument.querySelector('h1').textContent`);
+  check('предпросмотр: заголовок страницы', h1 === 'Страница приёмки', h1);
+  const sheets = await evaluate(`document.getElementById('preview-frame').contentDocument.styleSheets.length`);
+  check('предпросмотр: стили загрузились', sheets >= 1, `таблиц стилей ${sheets}`);
+  const tab = await evaluate(`document.querySelector('.ltab.pv .nm')?.textContent`);
+  check('предпросмотр: вкладка в полосе', tab?.includes('Страница приёмки') ?? false, tab);
+  await press('Escape');
+  await waitFor(`document.getElementById('preview').hidden`, 'Esc закрывает предпросмотр');
+  check('Esc закрывает предпросмотр', true);
+  const luaHit = await evaluate(`(() => { const e = window.uninode.store.get().index.nodes.find(n => n.preset === 'lua'); window.__lua = e ?? null; return e ? e.id + '|' + e.level : ''; })()`);
+  check('есть узел-файл в демо', luaHit !== '', luaHit);
+  const [luaId, luaLevel] = luaHit.split('|');
+  await evaluate(`window.uninode.actions.openLevel(window.__lua.level, window.__lua.id)`);
+  await waitFor(`location.search.includes('node=' + window.__lua.id)`, 'выбор узла-файла');
+  await evaluate(`window.uninode.store.set({ lastRuns: Object.assign({}, window.uninode.store.get().lastRuns, (() => { const r = {}; r[window.__lua.id] = { runId: 1, nodeId: window.__lua.id, levelId: window.__lua.level, startedAt: '2026-01-01T00:00:00Z', durationMs: 12, status: 'error', error: 'падение по задумке', log: '', inbox: null, outbox: null, wired: true, fed: 1 }; return r; })()) })`);
+  await waitFor(`document.querySelector('.node.failed')?.dataset.id === window.__lua.id`, 'красная рамка у упавшего узла');
+  check('журнал: узел помечен ошибкой', true, luaId);
+  await waitFor(`document.getElementById('inspector-body').textContent.includes('Последний прогон')`, 'блок журнала в инспекторе');
+  await waitFor(`document.getElementById('inspector-body').textContent.includes('падение по задумке')`, 'текст ошибки в инспекторе');
+  check('журнал: инспектор показывает прогон', true, luaId);
   await evaluate(`document.getElementById('btn-home').click()`);
   await waitFor(
     `location.pathname === '/index.html' && document.querySelectorAll('#projects .card').length > 0`,

@@ -117,6 +117,11 @@ export function buildProject(seed = 20261201) {  const rng = mulberry32(seed);
   note.view = { icon: '✎', color: 'note' };
   rootNodes.push(note);
 
+  const page = makeNode('l-root-z2', 'Страница приёмки', 'html');
+  page.content = { runtime: 'page', entry: 'content/index.html' };
+  page.view = { icon: '▤', color: 'note' };
+  rootNodes.push(page);
+
   applyContractDrift(rootNodes);
 
   const rootBuckets = layout(rootNodes);

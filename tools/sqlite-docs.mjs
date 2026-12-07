@@ -33,7 +33,67 @@ export function openDatabase(dbPath) {
   const db = new DatabaseSync(dbPath);
   // v1.2 (ADR-0009): колонки планирования. Старые БД получают их ALTER'ом;
   // CHECK в ALTER не переносится — целостность значения держит схема node.json.
-  for (const ddl of ['ALTER TABLE nodes ADD COLUMN task_status TEXT', 'ALTER TABLE nodes ADD COLUMN task_note TEXT']) {
+  for (const ddl of ['ALTER TABLE nodes ADD COLUMN task_status TEXT', 'ALTER TABLE nodes ADD COLUMN task_note TEXT', 'ALTER TABLE nodes ADD COLUMN role TEXT']) {
+    try {
+      db.exec(ddl);
+    } catch {
+      // колонка уже есть
+    }
+  }
+  // Журнал прогонов: в шаблоне он есть, старые файлы получают его без пересоздания.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS runs (
+        run_id       INTEGER PRIMARY KEY,
+        node_id      TEXT NOT NULL REFERENCES nodes(node_id) ON DELETE CASCADE,
+        level_id     TEXT,
+        started_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        duration_ms  INTEGER NOT NULL DEFAULT 0,
+        status       TEXT NOT NULL CHECK (status IN ('ok', 'error', 'timeout')),
+        error        TEXT,
+        log          TEXT,
+        inbox_json   TEXT,
+        outbox_json  TEXT,
+        wired        INTEGER NOT NULL DEFAULT 1 CHECK (wired IN (0, 1)),
+        fed          INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS idx_runs_node ON runs(node_id, run_id);
+  `);
+  // Функциональные связи (kind='ref'): порты становятся nullable, добавляются
+  // kind и label. NOT NULL в SQLite не ослабить — таблица перестраивается.
+  // Представления на edges снимаем: после DROP таблицы RENAME перепарсивает
+  // схему и падает на «no such table», поэтому восстанавливаем их в конце.
+  const edgeCols = db.prepare('PRAGMA table_info(edges)').all();
+  const fromPort = edgeCols.find((column) => column.name === 'from_port');
+  const hasEdgesNew = db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'edges_new'").get() !== undefined;
+  const viewSqls = db.prepare("SELECT name, sql FROM sqlite_master WHERE type = 'view'").all()
+    .filter((view) => /\bedges\b/.test(view.sql));
+  // Прерванная перестройка: edges_new уже наполнена, edges исчезла —
+  // доводим до конца (drop представления, rename, возврат представлений).
+  if (!edgeCols.length && hasEdgesNew) {
+    db.exec(`${viewSqls.map((view) => `DROP VIEW IF EXISTS ${view.name};`).join(' ')}`);
+    db.exec('ALTER TABLE edges_new RENAME TO edges;');
+    for (const view of viewSqls) db.exec(view.sql);
+  } else if (fromPort?.notnull) {
+    db.exec(`DROP TABLE IF EXISTS edges_new; ${viewSqls.map((view) => `DROP VIEW IF EXISTS ${view.name};`).join(' ')}`);
+    db.exec(`
+      CREATE TABLE edges_new (
+          edge_id    TEXT PRIMARY KEY,
+          level_id   TEXT NOT NULL REFERENCES levels(level_id) ON DELETE CASCADE,
+          ord        INTEGER NOT NULL DEFAULT 0,
+          from_node  TEXT NOT NULL REFERENCES nodes(node_id) ON DELETE CASCADE,
+          from_port  TEXT,
+          to_node    TEXT NOT NULL REFERENCES nodes(node_id) ON DELETE CASCADE,
+          to_port    TEXT,
+          CHECK (from_node <> to_node)
+      );
+      INSERT INTO edges_new (edge_id, level_id, ord, from_node, from_port, to_node, to_port)
+          SELECT edge_id, level_id, ord, from_node, from_port, to_node, to_port FROM edges;
+      DROP TABLE edges;
+      ALTER TABLE edges_new RENAME TO edges;
+    `);
+    for (const view of viewSqls) db.exec(view.sql);
+  }
+  for (const ddl of ['ALTER TABLE edges ADD COLUMN kind TEXT', 'ALTER TABLE edges ADD COLUMN label TEXT']) {
     try {
       db.exec(ddl);
     } catch {
@@ -88,8 +148,8 @@ export function writeProject(db, docs) {
 
     const insNode = db.prepare(
       `INSERT INTO nodes (node_id, level_id, title, preset, boundary, child_level_id, effect, deterministic,
-                          view_icon, view_color, pos_x, pos_y, note, value, runtime, entry, task_status, task_note)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+                          view_icon, view_color, pos_x, pos_y, note, value, runtime, entry, task_status, task_note, role)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     );
     const insPort = db.prepare(
       'INSERT INTO ports (node_id, port_id, side, name, type, port_ord) VALUES (?, ?, ?, ?, ?, ?)'
@@ -110,11 +170,16 @@ export function writeProject(db, docs) {
     }
 
     const insEdge = db.prepare(
-      'INSERT INTO edges (edge_id, level_id, ord, from_node, from_port, to_node, to_port) VALUES (?, ?, ?, ?, ?, ?, ?)'
+      'INSERT INTO edges (edge_id, level_id, ord, from_node, from_port, to_node, to_port, kind, label) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
     );
     for (const { level, edges } of levels) {
       edges.forEach((edge, index) => {
-        insEdge.run(edge.id, level.id, index, edge.from.node, edge.from.port, edge.to.node, edge.to.port);
+        insEdge.run(
+          edge.id, level.id, index,
+          edge.from.node, edge.from.port ?? null,
+          edge.to.node, edge.to.port ?? null,
+          edge.kind ?? null, edge.label ?? null
+        );
       });
     }
   });
@@ -163,7 +228,8 @@ function insertNodeRow(db, insNode, insPort, insParam, levelId, node) {
     content.runtime ?? null,
     content.entry ?? null,
     node.task?.status ?? null,
-    node.task?.note ?? null
+    node.task?.note ?? null,
+    node.role ?? null
   );
   insertPortsAndParams(db, insPort, insParam, node);
 }
@@ -240,11 +306,18 @@ export function getLevelDoc(db, levelId) {
 
 export function getEdgesDoc(db, levelId) {
   return {
-    edges: db.prepare('SELECT * FROM edges WHERE level_id = ? ORDER BY ord').all(levelId).map((row) => ({
-      id: row.edge_id,
-      from: { node: row.from_node, port: row.from_port },
-      to: { node: row.to_node, port: row.to_port }
-    }))
+    edges: db.prepare('SELECT * FROM edges WHERE level_id = ? ORDER BY ord').all(levelId).map(edgeDocOf)
+  };
+}
+
+/** Связь из строки БД: пустые порты и kind='port' в документ не попадают. */
+function edgeDocOf(row) {
+  return {
+    id: row.edge_id,
+    from: { node: row.from_node, ...(row.from_port ? { port: row.from_port } : {}) },
+    to: { node: row.to_node, ...(row.to_port ? { port: row.to_port } : {}) },
+    ...(row.kind && row.kind !== 'port' ? { kind: row.kind } : {}),
+    ...(row.label ? { label: row.label } : {})
   };
 }
 
@@ -287,12 +360,67 @@ function nodeToDoc(row, ports, params) {
     doc.task = { status: row.task_status, ...(row.task_note === null ? {} : { note: row.task_note }) };
   }
   if (row.boundary !== null) doc.boundary = row.boundary;
+  if (row.role !== null && row.role !== undefined) doc.role = row.role;
   return doc;
 }
 
 export function getContentFile(db, nodeId, fileName) {
   const row = db.prepare('SELECT mime, content FROM node_files WHERE node_id = ? AND name = ?').get(nodeId, fileName);
   return row ?? null;
+}
+
+// ------------------------------------------------------------
+// Журнал прогонов (ADR-0009): запись при каждом запуске узла-файла
+// ------------------------------------------------------------
+
+const RUNS_KEEP = 20;
+
+/** Запись прогона: статус, длительность, ошибка, лог, снимки inbox/outbox. */
+export function putRun(db, run) {
+  const info = db
+    .prepare(
+      `INSERT INTO runs (node_id, level_id, duration_ms, status, error, log, inbox_json, outbox_json, wired, fed)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .run(
+      run.nodeId,
+      run.levelId ?? null,
+      run.durationMs ?? 0,
+      run.status,
+      run.error ?? null,
+      run.log ?? null,
+      run.inbox === undefined ? null : JSON.stringify(run.inbox),
+      run.outbox === undefined ? null : JSON.stringify(run.outbox),
+      run.wired === false ? 0 : 1,
+      run.fed ?? 0
+    );
+  // Журнал не растёт бесконечно: на узле остаются последние записи.
+  db.prepare(
+    `DELETE FROM runs WHERE node_id = ? AND run_id NOT IN
+     (SELECT run_id FROM runs WHERE node_id = ? ORDER BY run_id DESC LIMIT ${RUNS_KEEP})`
+  ).run(run.nodeId, run.nodeId);
+  return info.lastInsertRowid;
+}
+
+/** Журнал узла: последние записи, свежие раньше. */
+export function listRuns(db, nodeId, limit = RUNS_KEEP) {
+  return db
+    .prepare('SELECT * FROM runs WHERE node_id = ? ORDER BY run_id DESC LIMIT ?')
+    .all(nodeId, limit)
+    .map((row) => ({
+      runId: row.run_id,
+      nodeId: row.node_id,
+      levelId: row.level_id,
+      startedAt: row.started_at,
+      durationMs: row.duration_ms,
+      status: row.status,
+      error: row.error,
+      log: row.log,
+      inbox: row.inbox_json === null ? null : JSON.parse(row.inbox_json),
+      outbox: row.outbox_json === null ? null : JSON.parse(row.outbox_json),
+      wired: row.wired === 1,
+      fed: row.fed
+    }));
 }
 
 // ------------------------------------------------------------
@@ -354,11 +482,7 @@ export function readProject(db) {
       nodes: nodeIds,
       camera: cameraOf(row)
     };
-    const edges = (edgesByLevel.get(row.level_id) ?? []).map((edge) => ({
-      id: edge.edge_id,
-      from: { node: edge.from_node, port: edge.from_port },
-      to: { node: edge.to_node, port: edge.to_port }
-    }));
+    const edges = (edgesByLevel.get(row.level_id) ?? []).map(edgeDocOf);
     const files = nodes.flatMap((node) =>
       (filesByNode.get(node.id) ?? []).map((file) => ({
         nodeId: node.id,
@@ -410,7 +534,7 @@ export function putNode(db, levelId, node) {
     const updated = db.prepare(
       `UPDATE nodes SET level_id = ?, title = ?, preset = ?, boundary = ?, child_level_id = ?,
          effect = ?, deterministic = ?, view_icon = ?, view_color = ?, pos_x = ?, pos_y = ?,
-         note = ?, value = ?, runtime = ?, entry = ?, task_status = ?, task_note = ?
+         note = ?, value = ?, runtime = ?, entry = ?, task_status = ?, task_note = ?, role = ?
        WHERE node_id = ?`
     ).run(
       levelId,
@@ -430,6 +554,7 @@ export function putNode(db, levelId, node) {
       content.entry ?? null,
       node.task?.status ?? null,
       node.task?.note ?? null,
+      node.role ?? null,
       node.id
     );
     if (updated.changes === 0) {
@@ -437,8 +562,8 @@ export function putNode(db, levelId, node) {
         db,
         db.prepare(
           `INSERT INTO nodes (node_id, level_id, title, preset, boundary, child_level_id, effect, deterministic,
-                              view_icon, view_color, pos_x, pos_y, note, value, runtime, entry, task_status, task_note)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+                              view_icon, view_color, pos_x, pos_y, note, value, runtime, entry, task_status, task_note, role)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         ),
         db.prepare('INSERT INTO ports (node_id, port_id, side, name, type, port_ord) VALUES (?, ?, ?, ?, ?, ?)'),
         db.prepare('INSERT INTO params (node_id, param_id, name, type, target_node, target_field, value_json, param_ord) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'),
@@ -476,10 +601,15 @@ export function putEdges(db, levelId, edges) {
   inTransaction(db, () => {
     db.prepare('DELETE FROM edges WHERE level_id = ?').run(levelId);
     const ins = db.prepare(
-      'INSERT INTO edges (edge_id, level_id, ord, from_node, from_port, to_node, to_port) VALUES (?, ?, ?, ?, ?, ?, ?)'
+      'INSERT INTO edges (edge_id, level_id, ord, from_node, from_port, to_node, to_port, kind, label) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
     );
     edges.forEach((edge, index) => {
-      ins.run(edge.id, levelId, index, edge.from.node, edge.from.port, edge.to.node, edge.to.port);
+      ins.run(
+        edge.id, levelId, index,
+        edge.from.node, edge.from.port ?? null,
+        edge.to.node, edge.to.port ?? null,
+        edge.kind ?? null, edge.label ?? null
+      );
     });
   });
 }
