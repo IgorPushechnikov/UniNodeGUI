@@ -5,6 +5,7 @@ import { syncContract } from '@shared/facade/index';
 import type { ContractStatus } from '@shared/facade/index';
 import type { AppState, Store } from '../state.ts';
 import type { Commands } from '../modules/edit/commands.ts';
+import { dbCatalog, contractForTable, patchWithField, patchWithTable, templateItem } from '../modules/edit/db-templates.ts';
 import type { Contract, Effect, Node, NodeTask, Port, PortType, PresetKind, TaskStatus } from '@shared/types/domain.ts';
 import { TASK_GLYPH, TASK_LABEL, TASK_STATUSES, isTaskStatus, taskOf } from '../modules/task/task.ts';
 
@@ -243,6 +244,61 @@ export function createInspector({ titleEl, tabsEl, bodyEl, store, actions }: Ins
     );
   }
 
+  /** Секция «Конструктор БД» на карточке таблицы: правка полей из шаблонов.
+   *  Правки применяются к карточке (поля + контракт); DDL в node_files
+   *  обновится при следующей пересборке карты, записи в живую базу нет. */
+  function renderDbConstructor(node: Node, update: (patch: Partial<Node>, label: string) => Promise<unknown>): void {
+    const catalog = dbCatalog();
+    if (!catalog) return;
+    const fields = node.fields ?? [];
+
+    const rows = fields.map((f, index) => {
+      const mark = f.pk ? '⚿' : f.fk ? '→' : '·';
+      const remove = htmlEl('button', { class: 'pbtn', type: 'button', title: `убрать поле ${f.name}` }, '×');
+      remove.addEventListener('click', () => {
+        const next = fields.filter((_, i) => i !== index);
+        update({ fields: next, contract: contractForTable(node.id, next) }, `поле ${f.name} убрано`);
+      });
+      return htmlEl(
+        'div',
+        { class: 'dbfield' },
+        htmlEl('span', { class: 'mono' }, `${mark} ${f.name}`),
+        htmlEl('span', { class: 'muted' }, f.type),
+        remove
+      );
+    });
+
+    const fieldOptions = (catalog.categories.find((category) => category.id === 'field')?.items ?? []).map(
+      (item) => [item.id, item.title] as [string, string]
+    );
+    const tableOptions = (catalog.categories.find((category) => category.id === 'table')?.items ?? []).map(
+      (item) => [item.id, item.title] as [string, string]
+    );
+
+    bodyEl.append(
+      field('Конструктор БД', ...rows),
+      field(
+        'Добавить поле из шаблона',
+        editSelect(fieldOptions, fieldOptions[0]?.[0] ?? '', (id) => {
+          const item = templateItem('field', id);
+          if (item?.field) update(patchWithField(node, item.field), `поле из шаблона: ${item.title}`);
+        })
+      ),
+      field(
+        'Шаблон таблицы (заменяет поля)',
+        editSelect(tableOptions, tableOptions[0]?.[0] ?? '', (id) => {
+          const item = templateItem('table', id);
+          if (item?.fields) update(patchWithTable(node, item.fields), `шаблон таблицы: ${item.title}`);
+        })
+      ),
+      htmlEl(
+        'div',
+        { class: 'muted' },
+        'Поля и порты правятся на карточке, Ctrl+Z отменяет. Связь FK протягивается от родителя вручную; DDL обновится при пересборке карты.'
+      )
+    );
+  }
+
   function renderProperties(state: AppState, node: Node): void {
     const commands = actions.commands;
     const update = (patch: Partial<Node>, label: string) => commands.updateNode(node.id, patch, label);
@@ -264,6 +320,7 @@ export function createInspector({ titleEl, tabsEl, bodyEl, store, actions }: Ins
     if (node.preset === 'source' && node.role) {
       bodyEl.append(field('Роль', value(ROLE_LABEL[node.role] ?? node.role, true)));
     }
+    if (node.role === 'data' && node.fields) renderDbConstructor(node, update);
     bodyEl.append(
       field('Название', editText(node.title, (title) => update({ title }, 'новое имя узла'))),
       field('Идентификатор', value(node.id, true)),

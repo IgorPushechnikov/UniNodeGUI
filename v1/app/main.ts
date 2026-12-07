@@ -33,6 +33,7 @@ import { createEdgeEditor } from './modules/edit/edges.ts';
 import { createGrouping } from './modules/edit/group.ts';
 import { createPresetDrop } from './modules/edit/drop.ts';
 import { blankNode, loadPresets } from './modules/edit/presets.ts';
+import { loadDbTemplates } from './modules/edit/db-templates.ts';
 import type { AppState, NodeStatus, Store } from './state.ts';
 import type { Contract, Node, Position } from '@shared/types/domain.ts';
 
@@ -987,7 +988,11 @@ async function boot(): Promise<void> {
 
   try {
     // Каталог пресетов нужен и панели, и добавлению узлов — грузим до проекта.
+    // Шаблоны конструктора БД — секция инспектора на карточках таблиц.
     await loadPresets();
+    loadDbTemplates().catch(() => {
+      // Без каталога инспектор просто не покажет секцию конструктора.
+    });
     const { project, index } = await loadProject(route.projectId);
     const known = new Set(project.levels.map((level) => level.id));
     const tabs = (settings.openTabs[route.projectId] ?? []).filter((id) => known.has(id));
