@@ -27,6 +27,22 @@ function fileRole(name) {
   if (ext === '.json' || ext === '.sql') return 'conf';  // схемы формата, манифесты
   return 'code';
 }
+
+/** Ссылки html-файла: подключаемые скрипты и стили. Внешние и data-URI — мимо. */
+function parseHtmlRefs(text) {
+  const refs = [];
+  for (const match of text.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["'][^>]*>/g)) {
+    refs.push({ spec: match[1], kind: 'script' });
+  }
+  for (const match of text.matchAll(/<link\b[^>]*>/g)) {
+    if (!/\brel=["']stylesheet["']/.test(match[0])) continue;
+    const href = match[0].match(/\bhref=["']([^"']+)["']/);
+    if (href) refs.push({ spec: href[1], kind: 'style' });
+  }
+  return refs
+    .filter((ref) => !/^(data:|https?:|\/\/)/.test(ref.spec))
+    .map((ref) => ({ ...ref, spec: ref.spec.startsWith('.') || ref.spec.startsWith('@') ? ref.spec : `./${ref.spec}` }));
+}
 const GROUP_ORDER = ['Корень', 'Общие', 'Ядро', 'Сцена', 'Правка', 'Оболочка', 'Инструменты'];
 const GROUP_COLOR = {
   'Корень': 'note',
@@ -324,6 +340,30 @@ for (const item of manifests) {
   // и по узлу на каждый файл папки: текст в node_files, связи из импортов.
   const files = filesByModule.get(module.id);
   fileCount += files.length;
+
+  // Парсимые ссылки html (kind='ref'): скрипты и стили. Декларативное поле
+  // links в паспорте остаётся только для непарсимого — код—данные, генерация.
+  for (const file of files) {
+    if (!file.name.endsWith('.html')) continue;
+    for (const ref of parseHtmlRefs(file.text)) {
+      const target = resolveImport(ref.spec, file.path, fileSet);
+      if (!target) {
+        unknown.push(`${module.id}: ${file.name} → ${ref.spec} (ссылка не найдена)`);
+        continue;
+      }
+      const owner = ownerOfFile(target);
+      if (!owner || owner === module.id || refTargets.has(owner)) continue;
+      refTargets.add(owner);
+      rootEdges.push({
+        id: `r-${module.id}-${owner}`,
+        from: { node: module.id },
+        to: { node: owner },
+        kind: 'ref',
+        label: ref.kind === 'style' ? 'подключает стили' : 'точка входа'
+      });
+    }
+  }
+
 
   const nameOfPath = new Map(files.map((file) => [file.path, file.name]));
   const nodeIdOfPath = new Map(files.map((file) => [file.path, `${module.id}--${file.name}`]));

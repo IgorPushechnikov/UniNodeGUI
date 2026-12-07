@@ -4,9 +4,5 @@
   "role": "Рабочий прототип узлового интерфейса",
   "depends": ["app.core", "app.shell", "app.modules", "shared"],
   "exports": [],
-  "links": [
-    { "to": "app.core", "label": "точка входа" },
-    { "to": "app.styles", "label": "подключает стили" }
-  ],
   "group": "Ядро"
 }
