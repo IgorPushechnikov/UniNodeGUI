@@ -17,22 +17,18 @@ export function lodFor(zoom: number): Lod {
 
 export interface BudgetReport {
   rendered: number;
-  limit: number;
-  percent: number;
   folded: number;
   edges: number;
-  ok: boolean;
 }
 
+/**
+ * Счётчики уровня для статусбара. Жёсткого лимита узлов нет: детализация
+ * регулируется LOD по зуму, а тяжесть холста показывает FPS, не константа.
+ */
 export function budgetReport(state: Pick<AppState, 'nodes' | 'edges'>): BudgetReport {
-  const limit = 60;
-  const rendered = state.nodes.length;
   return {
-    rendered,
-    limit,
-    percent: Math.round((rendered / limit) * 100),
+    rendered: state.nodes.length,
     folded: state.nodes.filter((node) => node.childLevel).length,
-    edges: state.edges.length,
-    ok: rendered <= limit
+    edges: state.edges.length
   };
 }

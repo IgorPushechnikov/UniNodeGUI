@@ -16,5 +16,7 @@ export const paths = {
   node: (projectId: string, levelId: string, nodeId: string): URL =>
     new URL(`${projectId}/levels/${levelId}/nodes/${nodeId}/node.json`, DATA_ROOT),
   content: (projectId: string, levelId: string, nodeId: string, entry: string): URL =>
-    new URL(`${projectId}/levels/${levelId}/nodes/${nodeId}/${entry}`, DATA_ROOT)
+    new URL(`${projectId}/levels/${levelId}/nodes/${nodeId}/${entry}`, DATA_ROOT),
+  bundle: (projectId: string, levelId: string): URL =>
+    new URL(`api/projects/${projectId}/levels/${levelId}/bundle`, ROOT)
 };

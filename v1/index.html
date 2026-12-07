@@ -76,6 +76,10 @@
         <rect id="marquee" display="none"></rect>
       </svg>
 
+      <div class="preview" id="preview" hidden>
+        <iframe id="preview-frame" title="Предпросмотр страницы"></iframe>
+      </div>
+
       <div class="emptylevel" id="empty-level" hidden>
         <b>Уровень пуст</b>
         <span>Добавьте узел из каталога слева или перетащите плитку на сцену.</span>
@@ -136,7 +140,7 @@
 
   <footer class="statusbar">
     <div>зум <b id="st-zoom">100%</b> · детализация <b id="st-lod">полная</b> · связей <b id="st-edges">0</b> · к/с <b id="st-fps">0</b> · запись <b id="st-save">нет</b></div>
-    <div>бюджет <b id="st-budget">0%</b> · свёрнуто <b id="st-folded">0</b> · глубина <b id="st-depth">0</b></div>
+    <div>узлов <b id="st-nodes">0</b> · свёрнуто <b id="st-folded">0</b> · глубина <b id="st-depth">0</b></div>
   </footer>
 </div>
 

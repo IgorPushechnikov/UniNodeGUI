@@ -1,15 +1,32 @@
-import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { readdir, readFile, stat, rm } from 'node:fs/promises';
+import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createDatabase, writeProject, readProject } from './sqlite-docs.mjs';
 
 /**
- * Догфудинг: паспорта module.json по всем папкам собираются
- * в проект UniNode «Карта интерфейса v1» и открываются тем же интерфейсом.
+ * Догфудинг: паспорта module.json по всем папкам собираются в проект
+ * UniNode «Карта интерфейса v1» и открываются тем же интерфейсом.
+ * Модуль — групповой узел с фасадом (входы — зависимости, выходы — экспорт),
+ * внутри уровня модуля — по узлу на каждый файл папки: текст файла лежит
+ * в node_files (пресет «файл»), связи строятся из реальных импортов кода.
+ * Пишется сразу в БД.
  */
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
-const OUT = join(ROOT, 'data', 'uninode-gui');
-const SKIP = new Set(['data', 'node_modules', '.git', 'Docs', 'My_Node_Instance']);
+const DB_PATH = join(ROOT, 'data', 'uninode-gui.db');
+const SKIP_DIRS = new Set(['data', 'node_modules', '.git', 'Docs', 'My_Node_Instance', '.cache', 'dist']);
+const SKIP_FILES = new Set(['module.json', 'package-lock.json']);  // lock-файл — шум сборки
+// Документация в схему не входит: README, KODA и подобные — текстовые документы,
+// а не участники алгоритма; заметке с отсылом место в паспорте модуля.
+const TEXT_EXTS = new Set(['.ts', '.js', '.mjs', '.css', '.html', '.json', '.sql', '.lua']);
 
+/** Роль файлового узла: код / конфигурация / данные. */
+function fileRole(name) {
+  if (name === 'settings.json') return 'data';           // пользовательские данные приложения
+  if (name === 'vite.config.ts') return 'conf';          // конфигурация сборки
+  const ext = name.slice(name.lastIndexOf('.'));
+  if (ext === '.json' || ext === '.sql') return 'conf';  // схемы формата, манифесты
+  return 'code';
+}
 const GROUP_ORDER = ['Корень', 'Общие', 'Ядро', 'Сцена', 'Правка', 'Оболочка', 'Инструменты'];
 const GROUP_COLOR = {
   'Корень': 'note',
@@ -33,16 +50,97 @@ async function findManifests(dir) {
 
   const entries = await readdir(dir, { withFileTypes: true });
   for (const entry of entries) {
-    if (!entry.isDirectory() || SKIP.has(entry.name)) continue;
+    if (!entry.isDirectory() || SKIP_DIRS.has(entry.name)) continue;
     found.push(...(await findManifests(join(dir, entry.name))));
   }
 
   return found;
 }
 
-async function writeJson(path, data) {
-  await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, `${JSON.stringify(data, null, 2)}\n`, 'utf8');
+/** Файлы папки модуля: имя, текст, строки, размер. Только текстовые расширения. */
+async function moduleFiles(dir) {
+  const entries = await readdir(dir, { withFileTypes: true });
+  const files = [];
+  for (const entry of entries) {
+    if (!entry.isFile() || SKIP_FILES.has(entry.name)) continue;
+    if (!TEXT_EXTS.has(entry.name.slice(entry.name.lastIndexOf('.')))) continue;
+    const path = join(dir, entry.name);
+    const text = await readFile(path, 'utf8');
+    files.push({ name: entry.name, path, text, lines: text.split('\n').length, bytes: (await stat(path)).size });
+  }
+  return files.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Импорты исходника: статические с символами, побочные и динамические. */
+function parseImports(text) {
+  const bySpec = new Map();
+  const push = (spec, symbols) => {
+    if (!bySpec.has(spec)) bySpec.set(spec, new Set());
+    for (const symbol of symbols) bySpec.get(spec).add(symbol);
+  };
+
+  const named = /import\s+(?:type\s+)?([\w$*\s,{}]+?)\s*from\s*['"]([^'"]+)['"]/g;
+  for (const [, clause, spec] of text.matchAll(named)) {
+    const symbols = [];
+    const braces = clause.match(/\{([^}]*)\}/);
+    if (braces) {
+      for (const part of braces[1].split(',')) {
+        const name = part.trim().split(/\s+as\s+/)[0].replace(/^type\s+/, '').trim();
+        if (name) symbols.push(name);
+      }
+    } else {
+      const def = clause.replace(/type\s+/g, '').trim().split(',')[0].trim();
+      if (def && /[\w$]/.test(def)) symbols.push(def);
+    }
+    push(spec, symbols);
+  }
+  for (const [, spec] of text.matchAll(/import\s*['"]([^'"]+)['"]/g)) push(spec, []);
+  for (const [, spec] of text.matchAll(/import\s*\(\s*['"]([^'"]+)['"]\s*\)/g)) push(spec, []);
+  // Реэкспорт — тоже зависимость: индексные файлы связывают модуль через export ... from.
+  for (const [, clause, spec] of text.matchAll(/export\s+(?:type\s+)?(\*|\{[^}]*\})\s*from\s*['"]([^'"]+)['"]/g)) {
+    const symbols = [];
+    const braces = clause.match(/\{([^}]*)\}/);
+    if (braces) {
+      for (const part of braces[1].split(',')) {
+        const name = part.trim().split(/\s+as\s+/)[0].replace(/^type\s+/, '').trim();
+        if (name) symbols.push(name);
+      }
+    }
+    push(spec, symbols);
+  }
+
+  return [...bySpec.entries()].map(([spec, symbols]) => ({ spec, symbols: [...symbols] }));
+}
+
+/** Экспортируемые имена файла: объявления, export { ... }, export * as. */
+function parseExports(text) {
+  const names = new Set();
+  for (const [, name] of text.matchAll(/export\s+(?:declare\s+)?(?:default\s+)?(?:async\s+)?(?:function\*?|class|const|let|var|type|interface|enum)\s+([\w$]+)/g)) names.add(name);
+  for (const [, braces] of text.matchAll(/export\s*\{([^}]*)\}(?!\s*from)/g)) {
+    for (const part of braces.split(',')) {
+      const name = part.trim().split(/\s+as\s+/)[0].replace(/^type\s+/, '').trim();
+      if (name) names.add(name);
+    }
+  }
+  for (const [, name] of text.matchAll(/export\s*\*\s+as\s+([\w$]+)/g)) names.add(name);
+  return [...names];
+}
+
+/** Спецификатор импорта в путь файла репозитория: относительные пути и алиасы Vite. */
+function resolveImport(spec, fromFile, fileSet) {
+  let base = null;
+  if (spec.startsWith('@shared/')) base = resolve(ROOT, 'shared', spec.slice('@shared/'.length));
+  else if (spec.startsWith('@app/')) base = resolve(ROOT, 'v1/app', spec.slice('@app/'.length));
+  else if (spec.startsWith('.')) base = resolve(dirname(fromFile), spec);
+  else return null;
+
+  const stem = base.replace(/\.(js|mjs)$/, '');
+  const candidates = [
+    base, `${base}.ts`, `${stem}.ts`, `${base}.js`, `${base}.mjs`,
+    `${base}.json`, `${base}.css`, `${base}.html`,
+    join(base, 'index.ts'), join(base, 'index.js')
+  ];
+  return candidates.find((candidate) => fileSet.has(candidate)) ?? null;
 }
 
 const manifests = await findManifests(ROOT);
@@ -71,57 +169,321 @@ orderedGroups.forEach((group, column) => {
   const items = groups.get(group).slice().sort((a, b) => a.module.id.localeCompare(b.module.id));
   items.forEach((item, row) => {
     positions.set(item.module.id, {
-      x: 360 + column * 340,
-      y: Math.round((row - (items.length - 1) / 2) * 118)
+      x: 360 + column * 360,
+      y: Math.round((row - (items.length - 1) / 2) * 130)
     });
   });
 });
 
-const nodes = [];
-const edges = [];
+const levelIdOf = (moduleId) => `l-mod-${moduleId.replace(/\./g, '-')}`;
+
+// Проход 1: файлы всех модулей и множество путей для разрешения импортов.
+const ownerOfDir = new Map(manifests.map((item) => [item.path, item.module.id]));
+const filesByModule = new Map();
+const fileSet = new Set();
+for (const item of manifests) {
+  const files = await moduleFiles(item.path);
+  filesByModule.set(item.module.id, files);
+  for (const file of files) fileSet.add(file.path);
+}
+
+const ownerOfFile = (path) => {
+  let dir = dirname(path);
+  while (true) {
+    if (ownerOfDir.has(dir)) return ownerOfDir.get(dir);
+    if (dir === ROOT) return null;
+    dir = dirname(dir);
+  }
+};
+
+// Проход 2: импорты каждого файла -> связи файл-файл и агрегат модуль-модуль.
+const crossMap = new Map(); // `${dep}\u0000${importer}` -> Set имён символов
+let intraEdgeCount = 0;
+const importsByFile = new Map();
+for (const [moduleId, files] of filesByModule) {
+  for (const file of files) {
+    const resolved = [];
+    for (const { spec, symbols } of parseImports(file.text)) {
+      const target = resolveImport(spec, file.path, fileSet);
+      if (!target || target === file.path) continue;
+      const owner = ownerOfFile(target);
+      if (!owner) continue;
+      resolved.push({ target, owner, symbols });
+      if (owner === moduleId) continue;
+      const key = `${owner}\u0000${moduleId}`;
+      if (!crossMap.has(key)) crossMap.set(key, new Set());
+      for (const symbol of symbols) crossMap.get(key).add(symbol);
+    }
+    importsByFile.set(file.path, resolved);
+    intraEdgeCount += resolved.filter((item) => item.owner === moduleId).length;
+  }
+}
+
+const exportsByFile = new Map();
+for (const files of filesByModule.values()) {
+  for (const file of files) exportsByFile.set(file.path, parseExports(file.text));
+}
+
+const aggDepsOf = (moduleId) => {
+  const deps = new Map(); // dep -> Set символов
+  for (const [key, symbols] of crossMap) {
+    const [dep, importer] = key.split('\u0000');
+    if (importer === moduleId) deps.set(dep, symbols);
+  }
+  return deps;
+};
+
 const unknown = [];
-let sequence = 0;
+const rootNodes = [];
+const rootEdges = [];
+const levels = [];
+const filesPayload = []; // node_files по уровням: [{ nodeId, name, mime, content }]
+let fileCount = 0;
+
+const mimeOf = (name) => {
+  if (name.endsWith('.html')) return 'text/html';
+  if (name.endsWith('.css')) return 'text/css';
+  if (name.endsWith('.json')) return 'application/json';
+  if (name.endsWith('.md')) return 'text/markdown';
+  return 'text/plain';
+};
 
 for (const item of manifests) {
   const module = item.module;
-  const deps = (module.depends ?? []).filter((dep) => {
+  const moduleDeps = (module.depends ?? []).filter((dep) => {
     if (byId.has(dep)) return true;
     unknown.push(`${module.id} → ${dep}`);
     return false;
   });
+  const exportsList = module.exports ?? [];
   const group = module.group ?? module.id.split('.')[0];
+  const color = GROUP_COLOR[group] ?? 'op';
+  const childId = levelIdOf(module.id);
 
-  nodes.push({
+  // Фасад: входы — заявленные зависимости плюс реально найденные импортами,
+  // выходы — экспорты (или один обобщённый «экспорт»).
+  const aggDeps = aggDepsOf(module.id);
+  const depList = [...moduleDeps];
+  for (const dep of [...aggDeps.keys()].sort()) {
+    if (!depList.includes(dep)) depList.push(dep);
+  }
+  const inPorts = depList.map((dep, index) => ({ id: `${module.id}-i${index + 1}`, name: dep, type: 'any' }));
+  const outPorts = exportsList.length > 0
+    ? exportsList.map((name, index) => ({ id: `${module.id}-o${index + 1}`, name, type: 'any' }))
+    : [{ id: `${module.id}-o1`, name: 'экспорт', type: 'any' }];
+
+  rootNodes.push({
     id: module.id,
     title: module.name,
-    preset: 'op',
-    contract: {
-      in: deps.map((dep, index) => ({ id: `${module.id}-i${index + 1}`, name: dep, type: 'any' })),
-      out: [{ id: `${module.id}-o1`, name: 'экспорт', type: 'any' }]
-    },
-    params: [],
-    content: { note: module.role },
+    preset: 'group',
+    contract: { in: inPorts, out: outPorts },
+    content: { note: module.role ?? '' },
     behavior: { effect: 'pure', deterministic: true },
-    view: { icon: '◆', color: GROUP_COLOR[group] ?? 'op' },
-    childLevel: null,
+    view: { icon: '◆', color },
+    childLevel: childId,
     position: positions.get(module.id)
   });
 
-  deps.forEach((dep, index) => {
-    edges.push({
-      id: `e-modules-${++sequence}`,
-      from: { node: dep, port: `${dep}-o1` },
+  // Связи на корне: зависимость -> модуль. Исходящий порт — экспорт, символ
+  // которого реально импортируется, иначе первый выходной порт.
+  depList.forEach((dep, index) => {
+    const depModule = byId.get(dep);
+    const symbols = aggDeps.get(dep);
+    let outPortId = `${dep}-o1`;
+    if (symbols) {
+      const match = exportsList.findIndex((name) => symbols.has(name));
+      if (match !== -1) outPortId = `${dep}-o${match + 1}`;
+    }
+    rootEdges.push({
+      id: `e-${dep}-${module.id}`,
+      from: { node: dep, port: outPortId },
       to: { node: module.id, port: `${module.id}-i${index + 1}` }
     });
   });
+
+  // Функциональные связи из паспорта (kind='ref'): код — данные, точка входа,
+  // генерация. Не импорты — семантику утверждает человек в module.json.
+  const refTargets = new Set();
+  for (const link of module.links ?? []) {
+    if (!byId.has(link.to)) {
+      unknown.push(`${module.id} → ${link.to} (функциональная связь)`);
+      continue;
+    }
+    if (link.to === module.id || refTargets.has(link.to)) continue;
+    refTargets.add(link.to);
+    rootEdges.push({
+      id: `r-${module.id}-${link.to}`,
+      from: { node: module.id },
+      to: { node: link.to },
+      kind: 'ref',
+      label: link.label
+    });
+  }
+
+  // Внутри модуля: границы фасада (входы = зависимости, выходы = экспорты)
+  // и по узлу на каждый файл папки: текст в node_files, связи из импортов.
+  const files = filesByModule.get(module.id);
+  fileCount += files.length;
+
+  const nameOfPath = new Map(files.map((file) => [file.path, file.name]));
+  const nodeIdOfPath = new Map(files.map((file) => [file.path, `${module.id}--${file.name}`]));
+  const boundaryInId = `${module.id}-in`;
+  const boundaryOutId = `${module.id}-out`;
+
+  // Входные порты файла: по одному на каждый импорт — файл своего модуля
+  // или зависимость (порт называется id модуля, как на фасаде).
+  const portKeyOfFile = new Map(); // `${файл}\u0000${цель|dep:<модуль>}` -> id порта
+  const fileNodes = files.map((file, index) => {
+    const id = `${module.id}--${file.name}`;
+    const imports = importsByFile.get(file.path) ?? [];
+    const sameModule = imports.filter((item) => item.owner === module.id);
+    const depOwners = [...new Set(imports.filter((item) => item.owner !== module.id).map((item) => item.owner))];
+    const slots = [
+      ...sameModule.map((item) => ({ key: item.target, name: nameOfPath.get(item.target) ?? item.target })),
+      ...depOwners.map((owner) => ({ key: `dep:${owner}`, name: owner }))
+    ];
+    const inPortsFile = slots.length > 0
+      ? slots.map((slot, portIndex) => {
+          portKeyOfFile.set(`${file.path}\u0000${slot.key}`, `${id}-i${portIndex + 1}`);
+          return { id: `${id}-i${portIndex + 1}`, name: slot.name, type: 'any' };
+        })
+      : [{ id: `${id}-i1`, name: 'контекст', type: 'any' }];
+
+    filesPayload.push({
+      nodeId: id,
+      name: file.name,
+      mime: mimeOf(file.name),
+      content: file.text
+    });
+
+    return {
+      id,
+      title: file.name,
+      preset: 'source',
+      role: fileRole(file.name),
+      contract: {
+        in: inPortsFile,
+        out: [{ id: `${id}-o1`, name: 'результат', type: 'any' }]
+      },
+      content: { entry: `content/${file.name}`, note: `строк: ${file.lines}` },
+      behavior: { effect: 'pure', deterministic: true },
+      view: { icon: '▪', color },
+      position: { x: 120 + (index % 4) * 190, y: 300 + Math.floor(index / 4) * 110 }
+    };
+  });
+
+  const innerEdges = [];
+  let edgeNumber = 0;
+  const addEdge = (from, to) => {
+    edgeNumber += 1;
+    innerEdges.push({ id: `x-${module.id}-${edgeNumber}`, from, to });
+  };
+
+  for (const file of files) {
+    // Импорт своего модуля: файл-источник кормит импортёра.
+    const depFed = new Set(); // одна связь от границы на пару «файл + модуль-зависимость»
+    for (const item of importsByFile.get(file.path) ?? []) {
+      if (item.owner === module.id) {
+        addEdge(
+          { node: nodeIdOfPath.get(item.target), port: `${nodeIdOfPath.get(item.target)}-o1` },
+          { node: nodeIdOfPath.get(file.path), port: portKeyOfFile.get(`${file.path}\u0000${item.target}`) }
+        );
+        continue;
+      }
+      // Импорт чужого модуля: зависимость входит через границу «вход».
+      if (depFed.has(item.owner)) continue;
+      const depIndex = depList.indexOf(item.owner);
+      if (depIndex === -1) continue;
+      depFed.add(item.owner);
+      addEdge(
+        { node: boundaryInId, port: `${module.id}-i${depIndex + 1}` },
+        { node: nodeIdOfPath.get(file.path), port: portKeyOfFile.get(`${file.path}\u0000dep:${item.owner}`) }
+      );
+    }
+  }
+
+  // Экспорт наружу: у каждого выходного порта фасада — файл, объявляющий
+  // символ (или реэкспортирующий его через индекс). Без списка экспортов
+  // наружу идёт индексный файл модуля, если он есть.
+  const declared = new Map();
+  const reexported = new Map();
+  for (const file of files) {
+    for (const name of exportsByFile.get(file.path) ?? []) {
+      if (!declared.has(name)) declared.set(name, file);
+    }
+  }
+  for (const file of files) {
+    for (const item of importsByFile.get(file.path) ?? []) {
+      if (item.owner === module.id) continue;
+      for (const name of item.symbols) {
+        if (!declared.has(name) && !reexported.has(name)) reexported.set(name, file);
+      }
+    }
+  }
+  if (exportsList.length > 0) {
+    exportsList.forEach((name, index) => {
+      const source = declared.get(name) ?? reexported.get(name);
+      if (!source) return;
+      addEdge(
+        { node: nodeIdOfPath.get(source.path), port: `${nodeIdOfPath.get(source.path)}-o1` },
+        { node: boundaryOutId, port: `${module.id}-o${index + 1}` }
+      );
+    });
+  } else {
+    const indexFile = files.find((file) => file.name === 'index.ts' || file.name === 'index.mjs');
+    if (indexFile) {
+      addEdge(
+        { node: nodeIdOfPath.get(indexFile.path), port: `${nodeIdOfPath.get(indexFile.path)}-o1` },
+        { node: boundaryOutId, port: `${module.id}-o1` }
+      );
+    }
+  }
+
+  const innerNodes = [
+    {
+      id: `${module.id}-in`,
+      title: 'вход',
+      preset: 'boundary',
+      boundary: 'in',
+      contract: { in: [], out: inPorts },
+      behavior: { effect: 'pure', deterministic: true },
+      view: { icon: '→', color },
+      position: { x: 120, y: 120 }
+    },
+    {
+      id: `${module.id}-out`,
+      title: 'выход',
+      preset: 'boundary',
+      boundary: 'out',
+      contract: { in: outPorts, out: [] },
+      behavior: { effect: 'pure', deterministic: true },
+      view: { icon: '←', color },
+      position: { x: 480, y: 120 }
+    },
+    ...fileNodes
+  ];
+
+  levels.push({
+    level: {
+      id: childId,
+      name: module.name,
+      parent: 'l-modules',
+      ownerNode: module.id,
+      nodes: innerNodes.map((node) => node.id),
+      camera: { x: 0, y: 0, k: 0.85 }
+    },
+    nodes: innerNodes,
+    edges: innerEdges,
+    files: filesPayload.splice(0, filesPayload.length)
+  });
 }
 
-const level = {
+const rootLevel = {
   id: 'l-modules',
   name: 'Карта интерфейса v1',
   parent: null,
   ownerNode: null,
-  nodes: nodes.map((node) => node.id),
+  nodes: rootNodes.map((node) => node.id),
   camera: { x: 0, y: 0, k: 0.9 }
 };
 
@@ -129,26 +491,32 @@ const project = {
   format: 'uninode/1.0',
   id: 'uninode-gui',
   name: 'Карта интерфейса v1',
-  rootLevel: level.id,
-  levels: [{ id: level.id, name: level.name, parent: null, ownerNode: null, atoms: nodes.length }]
+  rootLevel: rootLevel.id,
+  levels: [
+    { id: rootLevel.id, name: rootLevel.name, parent: null, ownerNode: null, atoms: rootNodes.length },
+    ...levels.map(({ level }) => ({
+      id: level.id,
+      name: level.name,
+      parent: level.parent,
+      ownerNode: level.ownerNode,
+      atoms: level.nodes.length
+    }))
+  ]
 };
 
-const index = {
-  nodes: nodes.map((node) => ({ id: node.id, level: level.id, title: node.title, preset: node.preset }))
-};
+await rm(DB_PATH, { force: true });
+const db = createDatabase(DB_PATH);
+writeProject(db, {
+  project,
+  levels: [{ level: rootLevel, nodes: rootNodes, edges: rootEdges, files: [] }, ...levels]
+});
+const built = readProject(db);
+db.close();
 
-await rm(OUT, { recursive: true, force: true });
-await writeJson(join(OUT, 'project.json'), project);
-await writeJson(join(OUT, 'index.json'), index);
-
-const levelDir = join(OUT, 'levels', level.id);
-await writeJson(join(levelDir, 'level.json'), level);
-await writeJson(join(levelDir, 'edges.json'), { edges });
-
-for (const node of nodes) {
-  await writeJson(join(levelDir, 'nodes', node.id, 'node.json'), node);
-}
-
-console.log(`модулей: ${nodes.length}, групп: ${orderedGroups.length}, связей: ${edges.length}`);
+const crossCount = [...crossMap.keys()].length;
+console.log(
+  `модулей: ${rootNodes.length}, групп: ${orderedGroups.length}, файлов на схеме: ${fileCount}, ` +
+  `связей: ${intraEdgeCount} между файлами, ${crossCount} между модулями (плюс depends без импортов), уровней: ${built.levels.length}`
+);
 if (unknown.length > 0) console.warn(`не найдены зависимости:\n${unknown.join('\n')}`);
-console.log(`записано: ${OUT}`);
+console.log(`записано: ${DB_PATH}`);

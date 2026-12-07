@@ -73,6 +73,12 @@ export interface Grouping {
 }
 
 export function createGrouping({ store, saver, history, onCommit }: GroupingOptions): Grouping {
+  // Вид и подпись связи (kind, label) переносятся при свёртке и развороте.
+  const carry = (edge: Edge): Partial<Edge> => ({
+    ...(edge.kind ? { kind: edge.kind } : {}),
+    ...(edge.label ? { label: edge.label } : {})
+  });
+
   function snapshot(): Snapshot {
     const state = store.get();
     const level = state.level;
@@ -118,8 +124,15 @@ export function createGrouping({ store, saver, history, onCommit }: GroupingOpti
     if (!project || !index) return { ok: false, error: 'проект ещё не загружен' };
 
     const inside = (id: string) => ids.includes(id);
-    const incoming = edges.filter((edge) => !inside(edge.from.node) && inside(edge.to.node));
-    const outgoing = edges.filter((edge) => inside(edge.from.node) && !inside(edge.to.node));
+    // Функциональные связи (kind='ref') без портов: переписываются отдельно.
+    const incoming = edges.filter((edge) => !inside(edge.from.node) && inside(edge.to.node) && edge.kind !== 'ref');
+    const outgoing = edges.filter((edge) => inside(edge.from.node) && !inside(edge.to.node) && edge.kind !== 'ref');
+    const refTouching = edges.filter(
+      (edge) =>
+        edge.kind === 'ref' &&
+        (inside(edge.from.node) || inside(edge.to.node)) &&
+        !(inside(edge.from.node) && inside(edge.to.node))
+    );
     const inner = edges.filter((edge) => inside(edge.from.node) && inside(edge.to.node));
 
     const taken = new Set([...index.nodes.map((item) => item.id), ...nodes.map((node) => node.id)]);
@@ -135,7 +148,7 @@ export function createGrouping({ store, saver, history, onCommit }: GroupingOpti
       const port = source?.contract.out.find((item) => item.id === edge.from.port);
       const facade: Port = {
         id: `${childLevelId}-in-o${inPorts.length + 1}`,
-        name: port?.name ?? edge.from.port,
+        name: port?.name ?? edge.from.port ?? '',
         type: port?.type ?? ('any' as PortType)
       };
       inByKey.set(key, { facade, edge });
@@ -153,7 +166,7 @@ export function createGrouping({ store, saver, history, onCommit }: GroupingOpti
         entry = {
           facade: {
             id: `${childLevelId}-out-i${outPorts.length + 1}`,
-            name: port?.name ?? edge.from.port,
+            name: port?.name ?? edge.from.port ?? '',
             type: port?.type ?? ('any' as PortType)
           },
           targets: []
@@ -219,7 +232,7 @@ export function createGrouping({ store, saver, history, onCommit }: GroupingOpti
       to
     });
     const childEdges: Edge[] = [
-      ...inner.map((edge) => childEdge({ ...edge.from }, { ...edge.to })),
+      ...inner.map((edge) => ({ ...childEdge({ ...edge.from }, { ...edge.to }), ...carry(edge) })),
       ...[...inByKey.values()].map((entry) => childEdge({ node: inNode.id, port: entry.facade.id }, { ...entry.edge.to })),
       ...[...outByKey.values()].flatMap((entry) =>
         entry.targets.map((edge) => childEdge({ ...edge.from }, { node: outNode.id, port: entry.facade.id }))
@@ -234,6 +247,13 @@ export function createGrouping({ store, saver, history, onCommit }: GroupingOpti
     });
     const parentEdges: Edge[] = [
       ...rest,
+      // Функциональная связь перепривязывается к узлу группы целиком:
+      // у неё нет портов, фасад её не касается.
+      ...refTouching.map((edge) => ({
+        ...edge,
+        ...(inside(edge.from.node) ? { from: { node: groupId } } : {}),
+        ...(inside(edge.to.node) ? { to: { node: groupId } } : {})
+      })),
       ...[...inByKey.values()].map((entry) => parentEdge({ ...entry.edge.from }, { node: groupId, port: entry.facade.id })),
       ...[...outByKey.values()].flatMap((entry) =>
         entry.targets.map((edge) => parentEdge({ node: groupId, port: entry.facade.id }, { ...edge.to }))
@@ -355,8 +375,10 @@ export function createGrouping({ store, saver, history, onCommit }: GroupingOpti
     if (inner.length === 0) return { ok: false, error: 'внутри группы нет узлов' };
 
     const touching = edges.filter((edge) => edge.from.node === groupId || edge.to.node === groupId);
-    const hasIn = touching.some((edge) => edge.to.node === groupId);
-    const hasOut = touching.some((edge) => edge.from.node === groupId);
+    // Функциональные связи не требуют границ: они указывают на группу целиком.
+    const portTouching = touching.filter((edge) => edge.kind !== 'ref');
+    const hasIn = portTouching.some((edge) => edge.to.node === groupId);
+    const hasOut = portTouching.some((edge) => edge.from.node === groupId);
     if (hasIn && !boundaryIn) return { ok: false, error: 'у группы нет узла «вход»: входящие связи некуда вернуть' };
     if (hasOut && !boundaryOut) return { ok: false, error: 'у группы нет узла «выход»: исходящие связи некуда вернуть' };
 
@@ -386,22 +408,35 @@ export function createGrouping({ store, saver, history, onCommit }: GroupingOpti
     };
 
     const restored: Edge[] = [];
-    for (const edge of touching) {
+    // Функциональные связи переезжают на первый внутренний узел:
+    // группа целиком после разворота исчезает, терять связь незачем.
+    const homeId = placed[0]?.id;
+    const refRestored: Edge[] = !homeId
+      ? []
+      : touching
+          .filter((edge) => edge.kind === 'ref')
+          .map((edge) => ({
+            ...edge,
+            from: edge.from.node === groupId ? { node: homeId } : edge.from,
+            to: edge.to.node === groupId ? { node: homeId } : edge.to
+          }));
+    for (const edge of portTouching) {
       if (edge.to.node === groupId) {
         const innerEdge = child.edges.find((item) => item.from.node === boundaryIn?.id && item.from.port === edge.to.port);
-        if (innerEdge) restored.push({ id: nextEdgeId(), from: { ...edge.from }, to: { ...innerEdge.to } });
+        if (innerEdge) restored.push({ id: nextEdgeId(), from: { ...edge.from }, to: { ...innerEdge.to }, ...carry(innerEdge) });
       } else {
         const innerEdge = child.edges.find((item) => item.to.node === boundaryOut?.id && item.to.port === edge.from.port);
-        if (innerEdge) restored.push({ id: nextEdgeId(), from: { ...innerEdge.from }, to: { ...edge.to } });
+        if (innerEdge) restored.push({ id: nextEdgeId(), from: { ...innerEdge.from }, to: { ...edge.to }, ...carry(innerEdge) });
       }
     }
 
     const moved = child.edges
       .filter((edge) => innerIds.has(edge.from.node) && innerIds.has(edge.to.node))
-      .map((edge) => ({ id: nextEdgeId(), from: { ...edge.from }, to: { ...edge.to } }));
+      .map((edge) => ({ id: nextEdgeId(), from: { ...edge.from }, to: { ...edge.to }, ...carry(edge) }));
 
     const nextEdges: Edge[] = [
       ...edges.filter((edge) => edge.from.node !== groupId && edge.to.node !== groupId),
+      ...refRestored,
       ...restored,
       ...moved
     ];

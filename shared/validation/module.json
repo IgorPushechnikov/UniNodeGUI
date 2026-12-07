@@ -4,5 +4,6 @@
   "role": "Проверка структуры уровня и манифеста проекта",
   "depends": ["shared.facade"],
   "exports": ["validateLevel", "validateProject"],
+  "links": [{ "to": "shared.schema", "label": "проверяет по схемам" }],
   "group": "Общие"
 }

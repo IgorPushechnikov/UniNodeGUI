@@ -2,8 +2,10 @@
 
 export type Boundary = "in" | "out";
 export type Effect = "ext" | "pure" | "read" | "write";
+export type Kind = "port" | "ref";
 export type PortType = "any" | "bool" | "list" | "num" | "record" | "stream" | "text";
-export type PresetKind = "ai" | "boundary" | "const" | "group" | "lua" | "merge" | "note" | "op";
+export type PresetKind = "ai" | "boundary" | "const" | "group" | "html" | "lua" | "merge" | "note" | "op" | "source";
+export type Role = "code" | "conf" | "data";
 export type TaskStatus = "active" | "blocked" | "done" | "todo";
 
 export interface Port {
@@ -59,7 +61,7 @@ export interface NodeView {
 
 export interface EdgeEndpoint {
   node: string;
-  port: string;
+  port?: string;
 }
 
 export interface Edge {
@@ -67,6 +69,7 @@ export interface Edge {
   from: EdgeEndpoint;
   to: EdgeEndpoint;
   label?: string;
+  kind?: Kind;
 }
 
 export interface Camera {
@@ -103,6 +106,7 @@ export interface Node {
   title: string;
   preset: PresetKind;
   boundary?: Boundary;
+  role?: Role;
   contract: Contract;
   params?: Param[];
   content?: NodeContent;

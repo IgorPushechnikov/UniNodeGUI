@@ -56,6 +56,22 @@ export interface NodeStatus {
   error?: string;
 }
 
+/** Запись журнала прогона узла-файла (ADR-0009, наблюдение за исполнением). */
+export interface RunRecord {
+  runId: number;
+  nodeId: string;
+  levelId: string | null;
+  startedAt: string;
+  durationMs: number;
+  status: 'ok' | 'error' | 'timeout';
+  error: string | null;
+  log: string | null;
+  inbox: unknown[] | null;
+  outbox: unknown;
+  wired: boolean;
+  fed: number;
+}
+
 /** Состояние приложения: одно дерево, читается и правится через store. */
 export interface AppState {
   projectId: string | null;
@@ -78,6 +94,10 @@ export interface AppState {
   taskFilter: string;
   /** Узел, запущенный последним: подсветка узла и его связей до сброса. */
   ranNode: string | null;
+  /** Последний прогон по узлу: статус, ошибка, лог, снимки inbox/outbox. */
+  lastRuns: Record<string, RunRecord>;
+  /** Узел-страница, открытый в предпросмотре; null — предпросмотр закрыт. */
+  previewNode: string | null;
   lod: 'minimal' | 'compact' | 'full';
   bookmarks: string[];
 }
