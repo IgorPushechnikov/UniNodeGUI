@@ -8,6 +8,13 @@ export type PresetKind = "ai" | "boundary" | "const" | "group" | "html" | "lua" 
 export type Role = "code" | "conf" | "data";
 export type TaskStatus = "active" | "blocked" | "done" | "todo";
 
+export interface Field {
+  name: string;
+  type: string;
+  pk?: boolean;
+  fk?: string;
+}
+
 export interface Port {
   id: string;
   name: string;
@@ -107,6 +114,7 @@ export interface Node {
   preset: PresetKind;
   boundary?: Boundary;
   role?: Role;
+  fields?: Field[];
   contract: Contract;
   params?: Param[];
   content?: NodeContent;

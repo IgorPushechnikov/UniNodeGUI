@@ -69,7 +69,7 @@ CREATE TABLE levels (
 -- ------------------------------------------------------------
 -- Узлы — универсальный контейнер (node.json, ADR-0001).
 -- Поля прежнего content разнесены в колонки:
---   note, value, runtime, entry.
+--   note, value, fields_json, runtime, entry.
 -- view_icon / view_color — представление (иконка и цвет карточки).
 -- ord — позиция в списке уровня (прежний порядок level.nodes[]).
 -- Ограничения:
@@ -94,6 +94,7 @@ CREATE TABLE nodes (
     pos_y          REAL NOT NULL DEFAULT 0,
     note           TEXT,
     value          TEXT,            -- значение константы, JSON любого типа
+    fields_json    TEXT,            -- поля таблицы (role=data), JSON-массив NodeField
     runtime        TEXT,            -- вид исполнения (ADR-0009)
     entry          TEXT,            -- точка входа (файл из node_files)
     task_status    TEXT CHECK (task_status IN ('todo', 'active', 'done', 'blocked')),

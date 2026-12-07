@@ -1,6 +1,6 @@
 import { svgEl } from '../../lib/dom.ts';
 import { fitText, LABEL_FONT } from './text.ts';
-import { isBoundary, nodeBox, portSlots, TITLE_BASELINE, TITLE_LINE, TITLE_X, titleLines } from './geometry.ts';
+import { hasFieldRows, isBoundary, nodeBox, portSlots, TITLE_BASELINE, TITLE_LINE, TITLE_X, titleLines, fieldRowBaseline, FIELD_ROW } from './geometry.ts';
 import { TASK_GLYPH } from '../task/task.ts';
 import type { ContractStatus } from '@shared/facade/index.ts';
 import type { Node, PresetKind, TaskStatus } from '@shared/types/domain.ts';
@@ -81,13 +81,28 @@ export function createNodeView(node: Node, { status = null, atoms = null, task =
   }
 
   const sub = subtitle(node, atoms);
-  if (sub) group.append(svgEl('text', { class: 'nsub', x: 12, y: box.h - 8 }, sub));
+  if (sub && !hasFieldRows(node)) group.append(svgEl('text', { class: 'nsub', x: 12, y: box.h - 8 }, sub));
 
   if (node.preset === 'const') {
     group.append(svgEl('text', { class: 'nconst', x: 12, y: box.h - 10 }, String(node.content?.value ?? '')));
   }
 
   const labelWidth = isBoundary(node) ? box.w - 24 : box.w / 2 - 18;
+
+  // Карточка таблицы: строки полей уже подписаны, порты — точки на своих строках.
+  const fielded = hasFieldRows(node);
+  if (fielded && node.fields) {
+    node.fields.forEach((field, index) => {
+      const y = fieldRowBaseline(node, index);
+      const mark = field.pk ? '⚿' : field.fk ? '→' : '';
+      const name = svgEl('text', { class: 'fname', x: 12, y }, (mark ? `${mark} ` : '') + field.name);
+      name.append(svgEl('title', {}, field.fk ? `${field.name} ${field.type} → ${field.fk}` : `${field.name} · ${field.type}`));
+      group.append(
+        name,
+        svgEl('text', { class: 'ftype', x: box.w - 12, y, 'text-anchor': 'end' }, fitText(field.type, box.w / 2 - 24, LABEL_FONT))
+      );
+    });
+  }
 
   for (const slot of portSlots(node)) {
     const anchor = slot.side === 'in' ? 'start' : 'end';
@@ -101,14 +116,16 @@ export function createNodeView(node: Node, { status = null, atoms = null, task =
       'data-side': slot.side
     });
     port.append(svgEl('title', {}, `${slot.port.name} · ${slot.port.type}`));
-    group.append(
-      port,
-      svgEl(
-        'text',
-        { class: 'plab', x: labelX, y: slot.y + 3, 'text-anchor': anchor },
-        fitText(slot.port.name, labelWidth, LABEL_FONT)
-      )
-    );
+    group.append(port);
+    if (!fielded) {
+      group.append(
+        svgEl(
+          'text',
+          { class: 'plab', x: labelX, y: slot.y + 3, 'text-anchor': anchor },
+          fitText(slot.port.name, labelWidth, LABEL_FONT)
+        )
+      );
+    }
   }
 
   // Результат запуска живёт на выходном порту до следующего запуска (ADR-0009).

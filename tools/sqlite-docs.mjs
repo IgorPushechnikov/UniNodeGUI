@@ -148,8 +148,8 @@ export function writeProject(db, docs) {
 
     const insNode = db.prepare(
       `INSERT INTO nodes (node_id, level_id, title, preset, boundary, child_level_id, effect, deterministic,
-                          view_icon, view_color, pos_x, pos_y, note, value, runtime, entry, task_status, task_note, role)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+                          view_icon, view_color, pos_x, pos_y, note, value, fields_json, runtime, entry, task_status, task_note, role)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     );
     const insPort = db.prepare(
       'INSERT INTO ports (node_id, port_id, side, name, type, port_ord) VALUES (?, ?, ?, ?, ?, ?)'
@@ -225,6 +225,7 @@ function insertNodeRow(db, insNode, insPort, insParam, levelId, node) {
     node.position?.y ?? 0,
     content.note ?? null,
     'value' in content ? JSON.stringify(content.value) : null,
+    node.fields ? JSON.stringify(node.fields) : null,
     content.runtime ?? null,
     content.entry ?? null,
     node.task?.status ?? null,
@@ -356,6 +357,7 @@ function nodeToDoc(row, ports, params) {
   if (row.entry !== null) doc.content.entry = row.entry;
   if (row.note !== null) doc.content.note = row.note;
   if (row.value !== null) doc.content.value = JSON.parse(row.value);
+  if (row.fields_json !== null && row.fields_json !== undefined) doc.fields = JSON.parse(row.fields_json);
   if (row.task_status !== null && row.task_status !== undefined) {
     doc.task = { status: row.task_status, ...(row.task_note === null ? {} : { note: row.task_note }) };
   }
@@ -534,7 +536,7 @@ export function putNode(db, levelId, node) {
     const updated = db.prepare(
       `UPDATE nodes SET level_id = ?, title = ?, preset = ?, boundary = ?, child_level_id = ?,
          effect = ?, deterministic = ?, view_icon = ?, view_color = ?, pos_x = ?, pos_y = ?,
-         note = ?, value = ?, runtime = ?, entry = ?, task_status = ?, task_note = ?, role = ?
+         note = ?, value = ?, fields_json = ?, runtime = ?, entry = ?, task_status = ?, task_note = ?, role = ?
        WHERE node_id = ?`
     ).run(
       levelId,
@@ -550,6 +552,7 @@ export function putNode(db, levelId, node) {
       node.position?.y ?? 0,
       content.note ?? null,
       'value' in content ? JSON.stringify(content.value) : null,
+      node.fields ? JSON.stringify(node.fields) : null,
       content.runtime ?? null,
       content.entry ?? null,
       node.task?.status ?? null,
@@ -562,8 +565,8 @@ export function putNode(db, levelId, node) {
         db,
         db.prepare(
           `INSERT INTO nodes (node_id, level_id, title, preset, boundary, child_level_id, effect, deterministic,
-                              view_icon, view_color, pos_x, pos_y, note, value, runtime, entry, task_status, task_note, role)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+                              view_icon, view_color, pos_x, pos_y, note, value, fields_json, runtime, entry, task_status, task_note, role)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         ),
         db.prepare('INSERT INTO ports (node_id, port_id, side, name, type, port_ord) VALUES (?, ?, ?, ?, ?, ?)'),
         db.prepare('INSERT INTO params (node_id, param_id, name, type, target_node, target_field, value_json, param_ord) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'),

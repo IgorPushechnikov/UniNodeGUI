@@ -569,12 +569,19 @@ for (const file of dataDbs) {
     const fkColumns = [...new Set(table.fks.map((fk) => fk.from))];
     const inPorts = fkColumns.map((col, i) => ({ id: `${id}-i${i + 1}`, name: col, type: 'any' }));
     portByTable.set(table.name, { id, outPorts, inPorts, pkColumns, fkColumns });
+    const fkTargets = new Map(table.fks.map((fk) => [fk.from, fk.table]));
 
     tableNodes.push({
       id,
       title: table.name,
       preset: 'source',
       role: 'data',
+      fields: table.columns.map((col) => ({
+        name: col.name,
+        type: col.type || '—',
+        ...(col.pk ? { pk: true } : {}),
+        ...(fkTargets.has(col.name) ? { fk: fkTargets.get(col.name) } : {})
+      })),
       contract: { in: inPorts, out: outPorts },
       content: {
         entry: `content/${table.name}.sql`,
