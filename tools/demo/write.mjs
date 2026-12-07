@@ -34,8 +34,11 @@ export async function writeProject(outDir, { project, index, levels }) {
 
       const content = contentFor(node);
       if (content) {
-        await writeText(join(nodeDir, node.content.entry), content);
-        files += 1;
+        const pieces = Array.isArray(content) ? content : [{ path: node.content.entry, text: content }];
+        for (const piece of pieces) {
+          await writeText(join(nodeDir, piece.path), piece.text);
+          files += 1;
+        }
       }
     }
   }

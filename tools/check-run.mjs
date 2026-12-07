@@ -86,7 +86,26 @@ const stored = after.prepare('SELECT value FROM nodes WHERE node_id = ?').get('n
 after.close();
 check('значение узла в БД', JSON.parse(stored?.value ?? 'null')?.sum === 10, stored?.value ?? 'пусто');
 
-// 7. Уборка.
+// 7. Журнал прогонов: ok-запись со снимком результата.
+const runs1 = await call(`/api/projects/${PROJECT}/nodes/n-1/runs`);
+check('журнал читается', runs1.status === 200 && Array.isArray(runs1.data.runs), String(runs1.status));
+check('последний прогон — ок', runs1.data.runs?.[0]?.status === 'ok', JSON.stringify(runs1.data.runs?.[0]?.status));
+check('в журнале снимок результата', runs1.data.runs?.[0]?.outbox?.sum === 10, JSON.stringify(runs1.data.runs?.[0]?.outbox));
+check('в журнале режим и входы', runs1.data.runs?.[0]?.wired === false && runs1.data.runs?.[0]?.fed === 1,
+  `wired ${runs1.data.runs?.[0]?.wired}, fed ${runs1.data.runs?.[0]?.fed}`);
+
+// 8. Ошибочный прогон попадает в журнал со статусом error и текстом.
+const errDb = new DatabaseSync(`data/${PROJECT}.db`);
+errDb.prepare("UPDATE node_files SET content = 'error(\"падение по задумке\")' WHERE node_id = 'n-1' AND name = 'code.lua'").run();
+errDb.close();
+const bad = await call('/api/run', 'POST', { project: PROJECT, nodeId: 'n-1', inputs: [1] });
+check('ошибочный прогон отклонён', bad.status === 500 && bad.data.ok === false, String(bad.status));
+const runs2 = await call(`/api/projects/${PROJECT}/nodes/n-1/runs`);
+check('ошибка в журнале', runs2.data.runs?.[0]?.status === 'error', JSON.stringify(runs2.data.runs?.[0]?.status));
+check('текст ошибки сохранён', (runs2.data.runs?.[0]?.error ?? '').includes('падение'), runs2.data.runs?.[0]?.error);
+check('лог предшествует ошибке', typeof runs2.data.runs?.[0]?.log === 'string', typeof runs2.data.runs?.[0]?.log);
+
+// 9. Уборка.
 const removed = await call(`/api/projects/${PROJECT}`, 'DELETE');
 check('полигон удалён', removed.status === 200, String(removed.status));
 

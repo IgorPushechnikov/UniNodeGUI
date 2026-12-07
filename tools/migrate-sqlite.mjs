@@ -1,5 +1,7 @@
 /**
- * Миграция: JSON-дерево data/<проект>/ -> data/<проект>.db (ADR-0006).
+ * Импорт обмена: JSON-дерево -> data/<проект>.db (ADR-0006). Дерево в
+ * data/ больше не живёт: экспорт делает tools/export-json.mjs в
+ * .cache/export/<проект>/, обратный импорт — этот скрипт оттуда же.
  *
  * Читает project.json, index.json, уровни, узлы, связи и папки content/,
  * пишет по шаблону shared/schema/project.sql в одной транзакции на проект.
@@ -14,7 +16,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createDatabase, writeProject } from './sqlite-docs.mjs';
 
-const dataRoot = join(process.cwd(), 'data');
+const dataRoot = join(process.cwd(), '.cache', 'export');
 
 const readJson = async (path) => JSON.parse(await readFile(path, 'utf8'));
 
@@ -34,7 +36,11 @@ function readContentFiles(nodeDir, node) {
     files.push({
       nodeId: node.id,
       name,
-      mime: name.endsWith('.lua') ? 'text/plain' : name.endsWith('.md') ? 'text/markdown' : 'text/plain',
+      mime: name.endsWith('.lua') ? 'text/plain'
+        : name.endsWith('.md') ? 'text/markdown'
+        : name.endsWith('.html') ? 'text/html'
+        : name.endsWith('.css') ? 'text/css'
+        : 'text/plain',
       content: readFileSync(join(contentDir, name), 'utf8')
     });
   }

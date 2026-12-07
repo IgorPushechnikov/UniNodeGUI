@@ -8,7 +8,8 @@ import { validate } from './schema.mjs';
 import {
   openDatabase, createProjectDatabase, inTransaction,
   getProjectDoc, getIndexDoc, getLevelDoc, getEdgesDoc, getNodeDoc, getContentFile,
-  putNode, deleteNode, putEdges, putLevel, deleteLevel, putProject, renameProject, projectStats
+  putNode, deleteNode, putEdges, putLevel, deleteLevel, putProject, renameProject, projectStats,
+  putRun, listRuns
 } from './sqlite-docs.mjs';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -99,6 +100,8 @@ const LEVELS_ROUTE = /^\/api\/projects\/([^/]+)\/levels$/;
 const TRANSACTION_ROUTE = /^\/api\/projects\/([^/]+)\/transaction$/;
 const BACKUP_ROUTE = /^\/api\/projects\/([^/]+)\/backup$/;
 const RUN_ROUTE = /^\/api\/run$/;
+const RUNS_ROUTE = /^\/api\/projects\/([^/]+)\/nodes\/([^/]+)\/runs$/;
+const BUNDLE_ROUTE = /^\/api\/projects\/([^/]+)\/levels\/([^/]+)\/bundle$/;
 const INDEX_ROUTE = /^\/api\/projects\/([^/]+)\/index$/;
 const PROJECT_ROUTE = /^\/api\/projects\/([^/]+)$/;
 
@@ -333,12 +336,20 @@ async function sendSettings(response) {
   }
 }
 
-/** Запись атомарная: сначала временный файл, затем переименование. */
+/** Запись атомарная: временный файл свой у каждой записи, затем переименование. */
 async function putSettings(response, body) {
   if (!checkSchema(response, 'settings', body)) return;
-  const tmp = `${settingsFile}.tmp`;
+  // Параллельные PUT не должны делить один tmp: иначе rename второго падает.
+  const tmp = `${settingsFile}.${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}.tmp`;
   await writeFile(tmp, `${JSON.stringify(body, null, 2)}\n`, 'utf8');
-  await rename(tmp, settingsFile);
+  try {
+    await rename(tmp, settingsFile);
+  } catch (error) {
+    // Windows: читатель мог держать файл — короткая пауза и повтор.
+    if (error.code !== 'EPERM' && error.code !== 'ENOENT') throw error;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await rename(tmp, settingsFile);
+  }
   sendJson(response, 200, { ok: true });
 }
 
@@ -488,11 +499,11 @@ async function handleRun(response, body) {
 
   let inputs = Array.isArray(body.inputs) ? body.inputs : null;
   let wired = false;
+  const levelId =
+    typeof body.level === 'string' && body.level
+      ? body.level
+      : (db.prepare('SELECT level_id FROM nodes WHERE node_id = ?').get(nodeId)?.level_id ?? null);
   if (!inputs) {
-    const levelId =
-      typeof body.level === 'string' && body.level
-        ? body.level
-        : (db.prepare('SELECT level_id FROM nodes WHERE node_id = ?').get(nodeId)?.level_id ?? null);
     if (!levelId) return fail(response, 400, `узел ${nodeId} не привязан к уровню`);
     inputs = resolveInputs(db, nodeId, levelId);
     wired = true;
@@ -516,18 +527,33 @@ async function handleRun(response, body) {
   const log = (markerAt >= 0 ? result.stdout.slice(0, markerAt) : result.stdout).trim();
   const tail = markerAt >= 0 ? result.stdout.slice(markerAt + RUN_MARKER.length).trim() : '';
 
-  if (result.timedOut) return fail(response, 504, `превышено время исполнения (${RUN_TIMEOUT_MS / 1000} с)`);
-  if (result.error) return sendJson(response, 500, { ok: false, error: `Lua не запустился: ${result.error}`, log });
+  // Каждая попытка исполнения попадает в журнал узла (ADR-0009).
+  const recordRun = (status, errorText, outbox) =>
+    putRun(db, { nodeId, levelId, durationMs, status, error: errorText, log, inbox: inputs, outbox, wired, fed });
+
+  if (result.timedOut) {
+    const message = `превышено время исполнения (${RUN_TIMEOUT_MS / 1000} с)`;
+    recordRun('timeout', message, null);
+    return fail(response, 504, message);
+  }
+  if (result.error) {
+    const message = `Lua не запустился: ${result.error}`;
+    recordRun('error', message, null);
+    return sendJson(response, 500, { ok: false, error: message, log });
+  }
   if (result.exitCode !== 0) {
-    const message = tail.replace(/^ERROR: /, '') || result.stderr.trim() || `код выхода ${result.exitCode}`;
-    return sendJson(response, 500, { ok: false, error: `ошибка исполнения: ${message}`, log });
+    const message = `ошибка исполнения: ${tail.replace(/^ERROR: /, '') || result.stderr.trim() || `код выхода ${result.exitCode}`}`;
+    recordRun('error', message, null);
+    return sendJson(response, 500, { ok: false, error: message, log });
   }
 
   let value = null;
   try {
     value = tail ? JSON.parse(tail) : null;
   } catch {
-    return sendJson(response, 500, { ok: false, error: `результат не разобран: ${tail.slice(0, 200)}`, log });
+    const message = `результат не разобран: ${tail.slice(0, 200)}`;
+    recordRun('error', message, null);
+    return sendJson(response, 500, { ok: false, error: message, log });
   }
 
   let saved = false;
@@ -541,12 +567,41 @@ async function handleRun(response, body) {
     }
   }
 
+  recordRun('ok', null, value);
   sendJson(response, 200, { ok: true, log, value, saved, durationMs, lua, wired, fed });
 }
 
   if (pathname === '/api/run') {
     if (request.method !== 'POST') return fail(response, 405, 'запуск: поддерживается POST');
     return handleRun(response, await readBody(request));
+  }
+
+  const runsMatch = pathname.match(RUNS_ROUTE);
+  if (runsMatch) {
+    const [, project, nodeId] = runsMatch;
+    if (request.method !== 'GET') return fail(response, 405, 'журнал прогона: поддерживается GET');
+    if (!NAME.test(project)) return fail(response, 400, `недопустимый проект: ${project}`);
+    if (!hasDb(project)) return fail(response, 404, `проекта ${project} нет`);
+    const db = getDb(project);
+    if (!getNodeDoc(db, nodeId)) return fail(response, 404, `узла ${nodeId} нет`);
+    return sendJson(response, 200, { ok: true, runs: listRuns(db, nodeId) });
+  }
+
+  // Уровень одним запросом: производные статусы групп читают БД на сервере,
+  // поэтому исчезнувший уровень (отмена свёртки) не даёт 404 в консоли браузера.
+  const bundleMatch = pathname.match(BUNDLE_ROUTE);
+  if (bundleMatch) {
+    const [, project, level] = bundleMatch;
+    if (request.method !== 'GET') return fail(response, 405, 'уровень целиком: поддерживается GET');
+    if (!NAME.test(project) || !NAME_SAFE.test(level)) return fail(response, 400, 'недопустимый проект или уровень');
+    if (!hasDb(project)) return fail(response, 404, `проекта ${project} нет`);
+    const db = getDb(project);
+    const levelDoc = getLevelDoc(db, level);
+    if (!levelDoc) return sendJson(response, 200, { ok: false, error: `уровня ${level} нет` });
+    const nodes = levelDoc.nodes.map((nodeId) => getNodeDoc(db, nodeId));
+    if (nodes.some((node) => !node)) return sendJson(response, 200, { ok: false, error: `у уровня ${level} не дочитаны узлы` });
+    const edges = getEdgesDoc(db, level);
+    return sendJson(response, 200, { ok: true, level: levelDoc, nodes, edges: edges?.edges ?? [] });
   }
 
   let match = pathname.match(BACKUP_ROUTE);
