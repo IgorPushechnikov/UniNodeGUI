@@ -63,6 +63,14 @@ function checkEdges(nodes: Node[], edges: Edge[], issues: Issue[]): void {
     if (source.id === target.id) {
       issues.push(issue('edge.loop', 'error', `Связь ${edge.id} замыкает узел сам на себя`, { edge: edge.id }));
     }
+    // Функциональная связь (kind='ref') указывает только узлы: портов,
+    // типов и правил направления потока у неё нет.
+    if (edge.kind === 'ref') continue;
+
+    if (!edge.from.port || !edge.to.port) {
+      issues.push(issue('edge.port.missing', 'error', `Портовая связь ${edge.id} без порта на конце`, { edge: edge.id }));
+      continue;
+    }
     if (!source.contract.out.some((port) => port.id === edge.from.port)) {
       issues.push(issue('edge.port.missing', 'error', `У узла «${source.title}» нет выходного порта ${edge.from.port}`, { edge: edge.id }));
     }
@@ -100,6 +108,7 @@ function checkFanIn(nodes: Node[], edges: Edge[], issues: Issue[]): void {
   const incoming = new Map<string, Edge[]>();
 
   for (const edge of edges) {
+    if (edge.kind === 'ref' || !edge.to.port) continue;
     const key = `${edge.to.node}::${edge.to.port}`;
     const list = incoming.get(key);
     if (list) list.push(edge);

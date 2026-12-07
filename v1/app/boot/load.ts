@@ -61,6 +61,27 @@ export async function loadText(url: URL): Promise<string> {
   return response.text();
 }
 
+export interface LevelBundle {
+  ok: boolean;
+  error?: string;
+  level?: Level;
+  nodes?: Node[];
+  edges?: Edge[];
+}
+
+/**
+ * Уровень одним запросом через API: сервер сам читает БД, поэтому
+ * исчезнувший уровень (например, после отмены свёртки) приходит как
+ * { ok: false }, а не как россыпь 404 в консоли браузера. Без кеша:
+ * производные статусы всегда считаются по свежим данным.
+ */
+export async function loadLevelBundle(projectId: string, levelId: string): Promise<LevelBundle> {
+  const url = paths.bundle(projectId, levelId);
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`HTTP ${response.status}: ${url.pathname}`);
+  return response.json() as Promise<LevelBundle>;
+}
+
 export function resetCache(): void {
   jsonCache.clear();
   levelCache.clear();

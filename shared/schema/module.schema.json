@@ -18,6 +18,19 @@
       "type": "array",
       "items": { "type": "string" }
     },
-    "group": { "type": "string" }
+    "group": { "type": "string" },
+    "links": {
+      "type": "array",
+      "description": "Функциональные связи модуля (вид 'ref' на карте): код — данные, точка входа, генерация. Не импорты — семантику утверждает человек.",
+      "items": {
+        "type": "object",
+        "required": ["to", "label"],
+        "additionalProperties": false,
+        "properties": {
+          "to": { "type": "string", "pattern": "^[a-z0-9][a-z0-9.-]*$", "description": "id модуля-адресата" },
+          "label": { "type": "string", "minLength": 1, "description": "Суть связи: «проверяет», «читает», «точка входа»" }
+        }
+      }
+    }
   }
 }

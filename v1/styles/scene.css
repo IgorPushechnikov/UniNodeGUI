@@ -229,6 +229,21 @@
   pointer-events: none;
 }
 
+/* Функциональная связь (kind='ref'): пунктир и подпись «что делает». */
+.edgeg.ref .edge {
+  stroke-dasharray: 6 4;
+  stroke-opacity: 0.5;
+}
+
+.edgeg.ref .elabel {
+  fill: var(--dim);
+  font-size: 9.5px;
+  font-style: italic;
+  paint-order: stroke;
+  stroke: var(--surf);
+  stroke-width: 3px;
+}
+
 #scene.linking {
   cursor: crosshair;
 }
@@ -306,6 +321,12 @@
 
 .node.ran .nbg {
   stroke: var(--acc);
+  stroke-opacity: 1;
+  stroke-width: 1.6;
+}
+
+.node.failed .nbg {
+  stroke: var(--red);
   stroke-opacity: 1;
   stroke-width: 1.6;
 }

@@ -17,7 +17,12 @@
           "id": { "type": "string", "minLength": 1 },
           "from": { "$ref": "#/$defs/endpoint" },
           "to": { "$ref": "#/$defs/endpoint" },
-          "label": { "type": "string" }
+          "label": { "type": "string" },
+          "kind": {
+            "enum": ["port", "ref"],
+            "default": "port",
+            "description": "Вид связи. 'port' — портовая связь потока данных: оба конца обязаны указывать порт. 'ref' — функциональная связь ('что проверяет', 'что читает'): указывает только узлы, порт не нужен."
+          }
         }
       }
     }
@@ -25,11 +30,11 @@
   "$defs": {
     "endpoint": {
       "type": "object",
-      "required": ["node", "port"],
+      "required": ["node"],
       "additionalProperties": false,
       "properties": {
         "node": { "type": "string", "minLength": 1 },
-        "port": { "type": "string", "minLength": 1 }
+        "port": { "type": "string", "minLength": 1, "description": "Только для портовых связей; у 'ref' конца порта нет. Обязательность для 'port' проверяет валидатор уровня." }
       }
     }
   }

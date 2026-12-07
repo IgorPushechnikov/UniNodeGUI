@@ -366,6 +366,25 @@
   user-select: none;
 }
 
+/* Предпросмотр узла-страницы: изолированный iframe поверх сцены. */
+.preview {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  background: #fff;
+}
+
+.preview iframe {
+  width: 100%;
+  height: 100%;
+  border: none;
+  display: block;
+}
+
+.ltab.pv .nm {
+  color: var(--dom);
+}
+
 .inspector {
   display: flex;
   flex-direction: column;
@@ -421,6 +440,10 @@ body.resizing {
 
 .statusbar b[data-state='saving'] {
   color: var(--dom2);
+}
+
+.statusbar b.low {
+  color: var(--red);
 }
 
 .statusbar b[data-state='error'] {

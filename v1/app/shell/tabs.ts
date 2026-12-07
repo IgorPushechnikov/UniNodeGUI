@@ -7,6 +7,7 @@ export interface TabsActions {
   tabMenu(levelId: string, x: number, y: number): void;
   closeTab(levelId: string): void;
   moveTab(from: string, to: string, after: boolean): void;
+  closePreview(): void;
 }
 
 export interface TabsOptions {
@@ -42,7 +43,38 @@ export function createTabs({ container, store, actions }: TabsOptions): Tabs {
   function render(): void {
     const state = store.get();
     clear(container);
-    container.hidden = !state.project || state.tabs.length === 0;
+    container.hidden = !state.project || (state.tabs.length === 0 && !state.previewNode);
+
+    if (state.previewNode) {
+      const node = state.index?.nodes.find((entry) => entry.id === state.previewNode);
+      const tab = htmlEl(
+        'div',
+        {
+          class: 'ltab pv on',
+          role: 'tab',
+          tabindex: '0',
+          title: state.previewNode,
+          'aria-selected': 'true'
+        },
+        htmlEl('span', { class: 'dot' }),
+        htmlEl('span', { class: 'nm' }, `▤ ${node?.title ?? state.previewNode}`),
+        htmlEl('span', { class: 'cnt' }, 'просмотр')
+      );
+      tab.addEventListener('click', () => actions.activateTab(state.levelId ?? ''));
+      tab.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          actions.activateTab(state.levelId ?? '');
+        }
+      });
+      const close = htmlEl('button', { class: 'lx', type: 'button', title: 'Закрыть предпросмотр' }, '✕');
+      close.addEventListener('click', (event) => {
+        event.stopPropagation();
+        actions.closePreview();
+      });
+      tab.append(close);
+      container.append(tab);
+    }
 
     for (const levelId of state.tabs) {
       const level = findLevel(state.project?.levels ?? [], levelId);

@@ -79,7 +79,8 @@ export function createScene({ surface, nodesLayer, edgesLayer, emptyEl, store, a
         atoms: atoms.get(node.id) ?? null,
         task,
         dim: state.taskFilter !== '' && task !== state.taskFilter,
-        ran: state.ranNode === node.id
+        ran: state.ranNode === node.id,
+        failed: state.lastRuns[node.id]?.status === 'error' || state.lastRuns[node.id]?.status === 'timeout'
       });
       nodesLayer.append(view);
       nodeViews.set(node.id, view);

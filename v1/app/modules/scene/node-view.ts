@@ -12,6 +12,8 @@ const PRESET_LABEL: Record<PresetKind, string> = {
   ai: 'внешний вызов',
   const: 'константа',
   note: 'заметка',
+  html: 'страница',
+  source: 'файл',
   merge: 'объединение',
   boundary: ''
 };
@@ -35,10 +37,12 @@ export interface NodeViewOptions {
   dim?: boolean;
   /** Узел только что запускался — подсветка (v1.2). */
   ran?: boolean;
+  /** Последний прогон узла упал — красная рамка (журнал прогона). */
+  failed?: boolean;
 }
 
 /** Представление узла: коробка, шапка, подпись, порты. */
-export function createNodeView(node: Node, { status = null, atoms = null, task = null, dim = false, ran = false }: NodeViewOptions = {}): SVGElement {
+export function createNodeView(node: Node, { status = null, atoms = null, task = null, dim = false, ran = false, failed = false }: NodeViewOptions = {}): SVGElement {
   const box = nodeBox(node);
   const classes = ['node', `t-${colorOf(node)}`];
   if (isBoundary(node)) classes.push('boundary');
@@ -46,6 +50,7 @@ export function createNodeView(node: Node, { status = null, atoms = null, task =
   if (task) classes.push(`tk-${task}`);
   if (dim) classes.push('dim');
   if (ran) classes.push('ran');
+  if (failed) classes.push('failed');
 
   const group = svgEl('g', {
     class: classes.join(' '),

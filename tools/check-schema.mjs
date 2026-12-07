@@ -1,4 +1,4 @@
-import { readdir, readFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join, relative, resolve } from 'node:path';
@@ -45,7 +45,13 @@ check('пустой id порта', validate(schemas.node, { ...node, contract: 
 check('отсутствие обязательного поля', validate(schemas.node, { ...node, title: undefined }).length >= 1);
 check('null допустим для childLevel', validate(schemas.node, { ...node, childLevel: null }).length === 0);
 check('число для childLevel недопустимо', validate(schemas.node, { ...node, childLevel: 5 }).length === 1);
-check('связь с неполным концом', validate(schemas.edges, { edges: [{ id: 'e-1', from: { node: 'a' }, to: { node: 'b', port: 'p' } }] }).length === 1);
+// Роль файлового узла: набор закрыт; «только у preset=source» проверяет БД
+// (CHECK в project.sql), ручной валидатор if/then не поддерживает.
+check('роль проходит', validate(schemas.node, { ...node, role: 'data' }).length === 0);
+check('неверная роль ловится', validate(schemas.node, { ...node, role: 'справка' }).length >= 1);
+// Порт на конце схемы не требует: у ref-связи концов без порта. Требование
+// порта для port-связей проверяет рантайм-валидатор (shared/validation/level.ts).
+check('связь с концами без портов проходит', validate(schemas.edges, { edges: [{ id: 'e-1', from: { node: 'a' }, to: { node: 'b', port: 'p' } }] }).length === 0);
 check('камера с нулевым масштабом', validate(schemas.level, { id: 'l', name: 'L', nodes: [], camera: { x: 0, y: 0, k: 0 } }).length === 1);
 check('формат проекта', validate(schemas.project, { format: 'uninode/2', id: 'p', name: 'P', rootLevel: 'l', levels: [{ id: 'l', name: 'L', parent: null }] }).length === 1);
 
@@ -112,42 +118,14 @@ const report = (path, errors) => {
   console.log(`FAIL ${relative(ROOT, path).replace(/\\/g, '/')} — ${errors.slice(0, 3).join('; ')}`);
 };
 
-const dataRoot = join(ROOT, 'data');
 const presetsFile = join(ROOT, 'shared', 'presets', 'presets.json');
 report(presetsFile, validate(schemas.presets, await readJson(presetsFile)));
 
 const settingsFile = join(ROOT, 'settings.json');
 if (existsSync(settingsFile)) report(settingsFile, validate(schemas.settings, await readJson(settingsFile)));
 
-const projects = (await readdir(dataRoot, { withFileTypes: true }))
-  .filter((item) => item.isDirectory() && !item.name.startsWith('tmp-'))
-  .map((item) => item.name);
-
-for (const project of projects) {
-  const projectDir = join(dataRoot, project);
-  const projectFile = join(projectDir, 'project.json');
-  const manifest = await readJson(projectFile);
-  report(projectFile, validate(schemas.project, manifest));
-
-  const levelsDir = join(projectDir, 'levels');
-  const levels = await readdir(levelsDir, { withFileTypes: true });
-  for (const entry of levels.filter((item) => item.isDirectory())) {
-    const levelDir = join(levelsDir, entry.name);
-    const levelFile = join(levelDir, 'level.json');
-    const level = await readJson(levelFile);
-    report(levelFile, validate(schemas.level, level));
-
-    const edgesFile = join(levelDir, 'edges.json');
-    report(edgesFile, validate(schemas.edges, await readJson(edgesFile)));
-
-    const nodesDir = join(levelDir, 'nodes');
-    const nodes = await readdir(nodesDir, { withFileTypes: true });
-    for (const nodeEntry of nodes.filter((item) => item.isDirectory())) {
-      const nodeFile = join(nodesDir, nodeEntry.name, 'node.json');
-      report(nodeFile, validate(schemas.node, await readJson(nodeFile)));
-    }
-  }
-}
+// Проекты в data/ лежат в SQLite: их документы проверяет check-data
+// валидатором интерфейса, схемы применяются при записи через API.
 
 console.log(`\nсамопроверок: ${total}, провалено: ${failed}`);
 console.log(`файлов проверено: ${files}, с ошибками: ${bad}`);

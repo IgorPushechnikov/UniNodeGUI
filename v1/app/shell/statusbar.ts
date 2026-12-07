@@ -8,7 +8,7 @@ export interface StatusbarElements {
   zoom: HTMLElement;
   lod: HTMLElement;
   edges: HTMLElement;
-  budget: HTMLElement;
+  nodes: HTMLElement;
   folded: HTMLElement;
   depth: HTMLElement;
   fps: HTMLElement;
@@ -43,7 +43,7 @@ export function createStatusbar({ els, store }: StatusbarOptions): Statusbar {
     els.zoom.textContent = zoom;
     els.lod.textContent = lod;
     els.edges.textContent = fmt(state.edges.length);
-    els.budget.textContent = `${report.percent}%`;
+    els.nodes.textContent = fmt(report.rendered);
     els.folded.textContent = fmt(report.folded);
     els.depth.textContent = String(
       state.project && state.level ? depthOf(state.project.levels, state.level.id) : 0
@@ -57,7 +57,9 @@ export function createStatusbar({ els, store }: StatusbarOptions): Statusbar {
 
   function setFps(value: number): void {
     fps = value;
-    els.fps.textContent = String(value);
+    // Тяжесть холста — факт, а не константа: подсветка при просадке кадровой частоты.
+    els.fps.classList.toggle('low', fps > 0 && fps < 30);
+    els.fps.textContent = String(fps);
     els.hudFps.textContent = `${value} к/с`;
   }
 

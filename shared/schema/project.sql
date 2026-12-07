@@ -81,7 +81,7 @@ CREATE TABLE nodes (
     level_id       TEXT NOT NULL REFERENCES levels(level_id) ON DELETE CASCADE,
     title          TEXT NOT NULL CHECK (length(title) > 0),
     preset         TEXT NOT NULL CHECK (preset IN
-                     ('group', 'op', 'lua', 'ai', 'const', 'note', 'merge', 'boundary')),
+                     ('group', 'op', 'lua', 'ai', 'const', 'note', 'merge', 'boundary', 'html', 'source')),
     boundary       TEXT CHECK (boundary IN ('in', 'out')),
     -- child_level_id без FK: клиент шлёт узел раньше восстановления вложенного
     -- уровня (отмена разворота), существование уровня проверяет валидатор.
@@ -98,6 +98,8 @@ CREATE TABLE nodes (
     entry          TEXT,            -- точка входа (файл из node_files)
     task_status    TEXT CHECK (task_status IN ('todo', 'active', 'done', 'blocked')),
     task_note      TEXT,            -- фидбек задания: почему на этом этапе
+    role           TEXT CHECK (role IS NULL OR role IN ('code', 'conf', 'data')),
+    CHECK (role IS NULL OR preset = 'source'),  -- роль только у файлового узла
     CHECK (
         (preset = 'boundary' AND boundary IN ('in', 'out'))
         OR (preset <> 'boundary' AND boundary IS NULL)
@@ -150,9 +152,14 @@ CREATE TABLE edges (
     level_id   TEXT NOT NULL REFERENCES levels(level_id) ON DELETE CASCADE,
     ord        INTEGER NOT NULL DEFAULT 0,
     from_node  TEXT NOT NULL REFERENCES nodes(node_id) ON DELETE CASCADE,
-    from_port  TEXT NOT NULL,
+    from_port  TEXT,
     to_node    TEXT NOT NULL REFERENCES nodes(node_id) ON DELETE CASCADE,
-    to_port    TEXT NOT NULL,
+    to_port    TEXT,
+    -- Порты nullable: у функциональной связи kind='ref' конца без порта.
+    -- kind='ref' — функциональная связь (код — данные, точка входа), портов
+    -- не имеет; подпись label утверждает человек в паспорте module.json.
+    kind       TEXT CHECK (kind IS NULL OR kind IN ('port', 'ref')),
+    label      TEXT,
     -- Ссылку на порты и уникальность входа (fan-in) не ставим: во время
     -- свёртки/разворота группы связанное состояние расходится по двум уровням,
     -- а правила портов проверяет валидатор, как в файлах.
@@ -189,6 +196,32 @@ CREATE TABLE node_files (
     sha256   TEXT,
     PRIMARY KEY (node_id, name)
 );
+
+-- ------------------------------------------------------------
+-- Журнал прогонов узла-файла (ADR-0009, наблюдение за исполнением).
+-- Это журнал событий, а не контент проекта: у записи сквозной
+-- номер (rowid), стабильные строковые идентификаторы не нужны.
+-- Хранится последний прогон и история (обрезается до 20 записей
+-- на узел при записи). inbox_json / outbox_json — снимки таблиц
+-- контракта на момент прогона; log — собственный вывод скрипта
+-- до маркера результата.
+-- ------------------------------------------------------------
+CREATE TABLE runs (
+    run_id       INTEGER PRIMARY KEY,
+    node_id      TEXT NOT NULL REFERENCES nodes(node_id) ON DELETE CASCADE,
+    level_id     TEXT,
+    started_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    duration_ms  INTEGER NOT NULL DEFAULT 0,
+    status       TEXT NOT NULL CHECK (status IN ('ok', 'error', 'timeout')),
+    error        TEXT,
+    log          TEXT,
+    inbox_json   TEXT,
+    outbox_json  TEXT,
+    wired        INTEGER NOT NULL DEFAULT 1 CHECK (wired IN (0, 1)),
+    fed          INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX idx_runs_node ON runs(node_id, run_id);
 
 -- ------------------------------------------------------------
 -- Индексы под запросы интерфейса и ИИ

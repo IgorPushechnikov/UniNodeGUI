@@ -1,6 +1,8 @@
 import { createStore } from './state.ts';
+import type { RunRecord } from './state.ts';
 import { readRoute, routeUrl, writeRoute } from './boot/route.ts';
-import { loadLevel, loadProject, resetCache } from './boot/load.ts';
+import { paths } from './boot/paths.ts';
+import { loadLevel, loadLevelBundle, loadProject, resetCache } from './boot/load.ts';
 import { applyPreferences } from './shell/preferences.ts';
 import { dropLegacySettings, getSettings, importLegacySettings, loadSettings, saveSettings } from './boot/settings.ts';
 import { createResizers } from './shell/splitter.ts';
@@ -60,6 +62,8 @@ const store = createStore<AppState>({
   search: '',
   taskFilter: '',
   ranNode: null,
+  lastRuns: {},
+  previewNode: null,
   lod: 'full',
   bookmarks: []
 });
@@ -89,6 +93,8 @@ interface AppActions {
   insertMerge(edgeId: string): Promise<void>;
   runNode(nodeId: string): Promise<void>;
   clearRun(): void;
+  openPreview(nodeId: string): void;
+  closePreview(): void;
   backgroundMenu(x: number, y: number): void;
   undo(): Promise<void>;
   redo(): Promise<void>;
@@ -164,9 +170,8 @@ const statusbar = createStatusbar({
     lod: byId('st-lod'),
     edges: byId('st-edges'),
     fps: byId('st-fps'),
-    budget: byId('st-budget'),
-    folded: byId('st-folded'),
-    depth: byId('st-depth'),
+    nodes: byId('st-nodes'),
+    folded: byId('st-folded'),    depth: byId('st-depth'),
     save: byId('st-save'),
     hudZoom: byId('hud-zoom'),
     hudLod: byId('hud-lod'),
@@ -324,6 +329,34 @@ function activateTab(levelId: string): void {
   void navigate(levelId);
 }
 
+/** Предпросмотр: узел-страница открывается в изолированном iframe поверх сцены. */
+function openPreview(nodeId: string): void {
+  store.set({ previewNode: nodeId });
+}
+
+function closePreview(): void {
+  store.set({ previewNode: null });
+}
+
+/** Показать или спрятать панель предпросмотра по состоянию. */
+function renderPreview(state: AppState): void {
+  const panel = byId('preview');
+  const frame = byId<HTMLIFrameElement>('preview-frame');
+  const node = state.previewNode ? state.nodes.find((item) => item.id === state.previewNode) : undefined;
+  const entry = node?.content?.entry ?? '';
+  if (!node || !entry.startsWith('content/') || !entry.endsWith('.html')) {
+    if (!panel.hidden) {
+      panel.hidden = true;
+      frame.src = 'about:blank';
+    }
+    return;
+  }
+  if (!state.projectId || !state.levelId) return;
+  const url = paths.content(state.projectId, state.levelId, node.id, entry);
+  if (frame.src !== url.href) frame.src = url.href;
+  panel.hidden = false;
+}
+
 /** Закрытие вкладки: активная уступает соседу, последняя — корню проекта. */
 function closeTab(levelId: string): void {
   const state = store.get();
@@ -419,23 +452,56 @@ async function duplicateNode(nodeId: string): Promise<void> {
   overlays.toast(`Копия узла «${node.title}» — Ctrl+Z уберёт`);
 }
 
-/** Запуск узла-файла: POST /api/run, результат — в content.value узла (ADR-0009). */
+/** Запуск узла-файла: POST /api/run, результат — в content.value узла (ADR-0009).
+ *  Каждый прогон попадает в журнал узла: статус, ошибка, лог, снимки входов и выхода. */
 async function runNode(nodeId: string): Promise<void> {
   const state = store.get();
   if (!state.projectId) return;
   protocolView.log(protocol.event('run.request', { node: nodeId }));
+  const saveRun = (record: Partial<RunRecord> & { status: RunRecord['status'] }): void => {
+    const runs = { ...store.get().lastRuns };
+    runs[nodeId] = {
+      runId: runs[nodeId]?.runId ?? 0,
+      nodeId,
+      levelId: state.levelId,
+      startedAt: new Date().toISOString(),
+      durationMs: record.durationMs ?? 0,
+      status: record.status,
+      error: record.error ?? null,
+      log: record.log ?? null,
+      inbox: record.inbox ?? null,
+      outbox: record.outbox ?? null,
+      wired: record.wired ?? false,
+      fed: record.fed ?? 0
+    };
+    store.set({ lastRuns: runs });
+  };
   try {
     const response = await fetch('/api/run', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ project: state.projectId, level: state.levelId, nodeId })
     });
-    const data = await response.json() as { ok?: boolean; error?: string; value?: unknown; saved?: boolean; durationMs?: number; wired?: boolean; fed?: number };
-    if (!response.ok || !data.ok) throw new Error(data.error ?? `HTTP ${response.status}`);
+    const data = await response.json() as {
+      ok?: boolean; error?: string; value?: unknown; saved?: boolean; durationMs?: number; wired?: boolean; fed?: number; log?: string;
+    };
+    if (!response.ok || !data.ok) {
+      saveRun({ status: 'error', error: data.error ?? `HTTP ${response.status}`, log: data.log ?? null, durationMs: data.durationMs });
+      throw new Error(data.error ?? `HTTP ${response.status}`);
+    }
     const node = store.get().nodes.find((item) => item.id === nodeId);
     if (node && data.value !== null && data.value !== undefined) {
       commands.updateNode(nodeId, { content: { ...(node.content ?? {}), value: data.value } }, 'результат запуска');
     }
+    saveRun({
+      status: 'ok',
+      durationMs: data.durationMs,
+      log: data.log ?? null,
+      inbox: null,
+      outbox: data.value ?? null,
+      wired: data.wired === true,
+      fed: data.fed ?? 0
+    });
     store.set({ ranNode: nodeId });
     protocolView.log(protocol.event('run.result', { node: nodeId, ms: data.durationMs, saved: data.saved === true, fed: data.fed ?? 0 }));
     overlays.toast(`Готово за ${data.durationMs ?? 0} мс`, 'ok');
@@ -443,6 +509,22 @@ async function runNode(nodeId: string): Promise<void> {
     const message = error instanceof Error ? error.message : String(error);
     protocolView.log(protocol.error('run.result', { node: nodeId }, message));
     overlays.toast(`Запуск не удался: ${message}`, 'err');
+  }
+}
+
+/** Журнал прогона узла с сервера: подставляется в инспектор при выборе узла. */
+async function loadRuns(nodeId: string): Promise<void> {
+  const state = store.get();
+  if (!state.projectId) return;
+  try {
+    const response = await fetch(`/api/projects/${state.projectId}/nodes/${nodeId}/runs`);
+    if (!response.ok) return;
+    const data = await response.json() as { ok?: boolean; runs?: RunRecord[] };
+    const [last] = data.runs ?? [];
+    if (!last) return;
+    store.set({ lastRuns: { ...store.get().lastRuns, [nodeId]: last } });
+  } catch {
+    // журнал не критичен для работы: нет связи или ошибки — показываем пусто
   }
 }
 
@@ -549,8 +631,19 @@ async function computeStatuses(levelId: string | null, nodes: Node[]): Promise<v
       const childId = node.childLevel;
       if (!childId) return [node.id, { status: 'broken', diff: { entries: [], severity: 'broken' }, derived: { in: [], out: [] } }];
       try {
-        const child = await loadLevel(state.projectId ?? '', childId);
-        const derived = derivePorts(child.nodes);
+        const bundle = await loadLevelBundle(state.projectId ?? '', childId);
+        if (!bundle.ok || !bundle.nodes) {
+          return [
+            node.id,
+            {
+              status: 'broken',
+              diff: { entries: [], severity: 'broken' },
+              derived: { in: [], out: [] } as Contract,
+              error: bundle.error ?? 'уровень недоступен'
+            }
+          ];
+        }
+        const derived = derivePorts(bundle.nodes);
         const diff = diffContract(node.contract, derived);
         return [node.id, { status: statusOf(node.contract, derived), diff, derived }];
       } catch (error) {
@@ -613,7 +706,8 @@ async function navigate(
       selectedId,
       selectedIds: selectedId ? [selectedId] : [],
       statuses: {},
-      issues
+      issues,
+      previewNode: null
     });
 
     protocolView.log(
@@ -670,6 +764,8 @@ Object.assign(actions, {
   insertMerge,
   runNode,
   clearRun,
+  openPreview,
+  closePreview,
   backgroundMenu,
   undo,
   redo,
@@ -773,7 +869,8 @@ document.addEventListener('keydown', (event) => {
     return;
   }
   if (event.key === 'Escape') {
-    if (store.get().selectedId) select(null);
+    if (store.get().previewNode) closePreview();
+    else if (store.get().selectedId) select(null);
     else goUp();
   } else if (event.key === 'f' || event.key === 'F' || event.key === 'а' || event.key === 'А') {
     viewport.fit(store.get().nodes);
@@ -826,12 +923,21 @@ store.subscribe((state) => {
     scene.highlight();
     inspector.render();
     rail.render();
+    const selected = state.selectedId;
+    if (selected && state.nodes.find((item) => item.id === selected)?.preset === 'lua') void loadRuns(selected);
   }
   if (changed('statuses')) {
     scene.applyStatuses();
     inspector.render();
   }
-  if (changed('ranNode') || changed('taskFilter')) scene.render();
+  if (changed('ranNode') || changed('taskFilter') || changed('lastRuns')) {
+    scene.render();
+    inspector.render();
+  }
+  if (changed('previewNode')) {
+    renderPreview(state);
+    tabsView.render();
+  }
   if (changed('railTab') || changed('search') || changed('bookmarks') || changed('issues')) rail.render();
   if (changed('inspectorTab')) inspector.render();
   if (changed('lod')) {

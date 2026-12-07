@@ -11,9 +11,13 @@
     "title": { "type": "string", "minLength": 1 },
     "preset": {
       "type": "string",
-      "enum": ["group", "op", "lua", "ai", "const", "note", "merge", "boundary"]
+      "enum": ["group", "op", "lua", "ai", "const", "note", "merge", "boundary", "html", "source"]
     },
     "boundary": { "enum": ["in", "out"] },
+    "role": {
+      "description": "Роль файлового узла (preset=source): код, конфигурация или данные.",
+      "enum": ["code", "conf", "data"]
+    },
     "contract": { "$ref": "#/$defs/contract" },
     "params": {
       "type": "array",

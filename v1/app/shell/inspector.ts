@@ -31,6 +31,8 @@ const PRESET_LABEL: Record<PresetKind, string> = {
   ai: 'внешний вызов',
   const: 'константа',
   note: 'заметка',
+  html: 'страница',
+  source: 'файл',
   merge: 'объединение',
   boundary: 'граница'
 };
@@ -44,6 +46,12 @@ function field(label: string, ...children: (HTMLElement | string | null | undefi
 }
 
 const PRESET_OPTIONS: [string, string][] = Object.entries(PRESET_LABEL);
+
+const ROLE_LABEL: Record<string, string> = {
+  code: 'код',
+  conf: 'конфиг',
+  data: 'данные'
+};
 
 const EFFECT_OPTIONS: [Effect, string][] = [
   ['pure', 'чистая'],
@@ -151,6 +159,30 @@ function statusChip(status: ContractStatus): HTMLElement {
   return htmlEl('span', { class: `status-chip ${status}` }, STATUS_LABEL[status] ?? status);
 }
 
+/** Блок «Последний прогон»: статус, длительность, ошибка, вывод, результат (ADR-0009). */
+function runJournal(state: AppState, nodeId: string): HTMLElement[] {
+  const run = state.lastRuns[nodeId];
+  if (!run) return [];
+  const chip = htmlEl(
+    'span',
+    { class: `status-chip ${run.status === 'ok' ? 'ok' : 'broken'}` },
+    run.status === 'ok' ? 'ок' : run.status === 'timeout' ? 'таймаут' : 'ошибка'
+  );
+  const meta = htmlEl(
+    'div',
+    { class: 'run-meta' },
+    chip,
+    htmlEl('span', { class: 'muted' }, `${run.durationMs} мс · ${run.wired ? `по связям, входов ${run.fed}` : 'ручной запуск'}`)
+  );
+  const items: HTMLElement[] = [field('Последний прогон', meta)];
+  if (run.error) items.push(field('Ошибка', htmlEl('div', { class: 'note-box err' }, run.error)));
+  if (run.log) items.push(field('Вывод', htmlEl('div', { class: 'note-box' }, run.log)));
+  if (run.outbox !== null && run.outbox !== undefined) {
+    items.push(field('Результат', value(JSON.stringify(run.outbox), true)));
+  }
+  return items;
+}
+
 export interface InspectorActions {
   navigate(levelId: string | null): void;
   expandGroup(nodeId: string): void;
@@ -164,6 +196,7 @@ export interface InspectorActions {
   groupSelection(ids: string[]): void;
   runNode(nodeId: string): Promise<void>;
   clearRun(): void;
+  openPreview(nodeId: string): void;
   commands: Commands;
   contractChanged?(): void;
   toast?(message: string, kind?: string): void;
@@ -228,6 +261,9 @@ export function createInspector({ titleEl, tabsEl, bodyEl, store, actions }: Ins
       update({ behavior: { ...node.behavior, deterministic: deterministic.checked } }, 'детерминированность')
     );
 
+    if (node.preset === 'source' && node.role) {
+      bodyEl.append(field('Роль', value(ROLE_LABEL[node.role] ?? node.role, true)));
+    }
     bodyEl.append(
       field('Название', editText(node.title, (title) => update({ title }, 'новое имя узла'))),
       field('Идентификатор', value(node.id, true)),
@@ -450,6 +486,12 @@ export function createInspector({ titleEl, tabsEl, bodyEl, store, actions }: Ins
       reset.addEventListener('click', () => actions.clearRun());
       const row = htmlEl('div', { class: 'run-row' }, run, reset);
       bodyEl.append(field('Запуск', row));
+      bodyEl.append(...runJournal(state, node.id));
+    }
+    if (node.preset === 'html' && content.entry) {
+      const view = htmlEl('button', { class: 'btn-run', type: 'button' }, 'Просмотр');
+      view.addEventListener('click', () => actions.openPreview(node.id));
+      bodyEl.append(field('Предпросмотр', view));
     }
     if ('value' in content) bodyEl.append(field('Значение', value(JSON.stringify(content.value), true)));
     if (content.note) bodyEl.append(field('Заметка', htmlEl('div', { class: 'note-box' }, content.note)));
@@ -475,13 +517,19 @@ export function createInspector({ titleEl, tabsEl, bodyEl, store, actions }: Ins
     const row = (edge: (typeof incoming)[number], side: 'in' | 'out') => {
       const otherId = side === 'in' ? edge.from.node : edge.to.node;
       const other = state.nodes.find((item) => item.id === otherId);
-      const portId = side === 'in' ? edge.to.port : edge.from.port;
-      const port = node.contract[side].find((item) => item.id === portId);
+      // Функциональная связь (kind='ref') без портов: показываем её суть.
+      const portText = edge.kind === 'ref'
+        ? edge.label ?? 'функциональная связь'
+        : (() => {
+            const portId = side === 'in' ? edge.to.port : edge.from.port;
+            const port = node.contract[side].find((item) => item.id === portId);
+            return port?.name ?? portId;
+          })();
       const button = htmlEl(
         'button',
         { class: 'hit', type: 'button' },
         htmlEl('div', { class: 'hn' }, other?.title ?? otherId),
-        htmlEl('div', { class: 'hp' }, `${port?.name ?? portId} · ${edge.id}`)
+        htmlEl('div', { class: 'hp' }, `${portText} · ${edge.id}`)
       );
       button.addEventListener('click', () => actions.select(otherId));
 
