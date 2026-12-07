@@ -34,6 +34,29 @@
             "in": { "type": "integer", "minimum": 0 },
             "out": { "type": "integer", "minimum": 0 }
           }
+        },
+        "preset": {
+          "description": "Пресет узла, в который материализуется запись каталога (по умолчанию — id записи).",
+          "enum": ["group", "op", "lua", "ai", "const", "note", "merge", "boundary", "html", "source"]
+        },
+        "role": {
+          "description": "Роль файлового узла, если заготовка её задаёт.",
+          "enum": ["code", "conf", "data"]
+        },
+        "fields": {
+          "description": "Стартовые поля карточки таблицы.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "type"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string", "minLength": 1 },
+              "type": { "type": "string" },
+              "pk": { "type": "boolean" },
+              "fk": { "type": "string" }
+            }
+          }
         }
       }
     }
