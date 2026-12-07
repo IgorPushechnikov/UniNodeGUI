@@ -328,8 +328,8 @@ export function createInspector({ titleEl, tabsEl, bodyEl, store, actions }: Ins
       (item) => [item.id, item.title] as [string, string]
     );
 
-    // Имя таблицы живёт в хвосте идентификатора: data-<база>--<таблица>.
-    const tableSlug = node.id.split('--').pop() ?? node.title;
+    // Имя таблицы: из идентификатора data-<база>--<таблица>, иначе название узла.
+    const tableSlug = node.id.match(/^data-[a-z0-9-]+--([a-z0-9-]+)$/)?.[1] ?? node.title;
     const preview = htmlEl('pre', { class: 'ddl-preview' }, createTableSql(tableSlug, fields));
     const applyBtn = htmlEl(
       'button',

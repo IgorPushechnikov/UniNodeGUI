@@ -786,10 +786,13 @@ Object.assign(actions, {
       overlays.toast('У узла нет полей для применения', 'warn');
       return;
     }
-    // data-<база>--<таблица>: база и таблица выводятся из идентификатора.
-    const [dbPart, tablePart] = nodeId.split('--');
-    const db = (dbPart ?? '').replace(/^data-/, '');
-    const table = tablePart ?? node.title;
+    // База и таблица: из идентификатора карточки (data-<база>--<таблица>),
+    // иначе из уровня-каталога (l-data-<база>), иначе хранилище проекта.
+    // Таблица без шаблонного идентификатора берётся из названия узла.
+    const idMatch = nodeId.match(/^data-([a-z0-9-]+)--([a-z0-9-]+)$/);
+    const levelMatch = /^l-data-([a-z0-9-]+)$/.exec(state.levelId ?? '');
+    const db = idMatch?.[1] ?? levelMatch?.[1] ?? state.projectId ?? '';
+    const table = idMatch?.[2] ?? node.title;
     try {
       const response = await fetch(`/api/projects/${encodeURIComponent(state.projectId)}/db/apply`, {
         method: 'POST',
@@ -849,9 +852,12 @@ Object.assign(actions, {
       const view = viewport.viewRect();
       point = { x: Math.round(view.x + view.w / 2), y: Math.round(view.y + view.h / 2) };
     }
-    const number = state.nodes.filter((node) => node.id.startsWith(`${presetId}-`)).length + 1;
+    // Префикс идентификатора: у базы данных и карточки таблицы — свой
+    // (data-<база> живёт на корне, карточки ищутся по data-<база>--<таблица>).
+    const idPrefix = presetId === 'db' ? 'data-db-' : `${presetId}-`;
+    const number = state.nodes.filter((node) => node.id.startsWith(idPrefix)).length + 1;
     const node = blankNode(presetId, {
-      id: `${presetId}-${number}`,
+      id: `${idPrefix}${number}`,
       position: { x: Math.round(point.x), y: Math.round(point.y) }
     });
     const result = await commands.addNode(node);

@@ -49,7 +49,9 @@ export function blankNode(presetId: string, { id, position }: { id: string; posi
   return {
     id,
     title: spec.title,
-    preset: spec.id as Node['preset'],
+    preset: (spec.preset ?? spec.id) as Node['preset'],
+    ...(spec.role ? { role: spec.role } : {}),
+    ...(spec.fields ? { fields: spec.fields.map((field) => ({ ...field })) } : {}),
     contract: { in: ports('in', spec.ports.in), out: ports('out', spec.ports.out) },
     params: [],
     content: {},

@@ -101,11 +101,21 @@ export interface Preset {
   color: string;
   effect: Effect;
   ports: PresetPorts;
+  preset?: PresetKind;
+  role?: Role;
+  fields?: PresetField[];
 }
 
 export interface PresetPorts {
   in: number;
   out: number;
+}
+
+export interface PresetField {
+  name: string;
+  type: string;
+  pk?: boolean;
+  fk?: string;
 }
 
 export interface Node {
