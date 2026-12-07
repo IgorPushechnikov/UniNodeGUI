@@ -318,6 +318,22 @@
   padding: 0 6px;
 }
 
+/* Предпросмотр DDL в конструкторе БД. */
+.ddl-preview {
+  margin: 0;
+  padding: 6px 8px;
+  max-height: 160px;
+  overflow: auto;
+  background: var(--ink2);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  line-height: 1.45;
+  white-space: pre;
+  color: var(--dim);
+}
+
 /* Редактор содержимого узла: скрипты lua, DDL, html. */
 .content-wrap {
   display: flex;

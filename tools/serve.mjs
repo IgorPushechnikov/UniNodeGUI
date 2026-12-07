@@ -5,11 +5,13 @@ import { existsSync, watch as fsWatch } from 'node:fs';
 import { join, normalize, relative, resolve, sep, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validate } from './schema.mjs';
+import { DatabaseSync } from 'node:sqlite';
+import { planTableOps, createTableSql } from '../shared/db/index.ts';
 import {
   openDatabase, createProjectDatabase, inTransaction,
   getProjectDoc, getIndexDoc, getLevelDoc, getEdgesDoc, getNodeDoc, getContentFile,
   putNode, deleteNode, putEdges, putLevel, deleteLevel, putProject, renameProject, projectStats,
-  putContentFile, putRun, listRuns
+  putContentFile, syncTableCard, putRun, listRuns
 } from './sqlite-docs.mjs';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -94,6 +96,7 @@ function report(response, target, extra = {}) {
 }
 
 const NODE_ROUTE = /^\/api\/projects\/([^/]+)\/levels\/([^/]+)\/nodes\/([^/]+)$/;
+const DB_APPLY_ROUTE = /^\/api\/projects\/([^/]+)\/db\/apply$/;
 const EDGES_ROUTE = /^\/api\/projects\/([^/]+)\/levels\/([^/]+)\/edges$/;
 const LEVEL_ROUTE = /^\/api\/projects\/([^/]+)\/levels\/([^/]+)$/;
 const LEVELS_ROUTE = /^\/api\/projects\/([^/]+)\/levels$/;
@@ -140,8 +143,84 @@ function hasDb(project) {
   }
 }
 
-/** PUT содержимого узла: правка файла в node_files (скрипты lua, DDL, html). */
-async function putDataContent(request, response, pathname) {
+/**
+ * POST /api/projects/<проект>/db/apply: применить поля карточки таблицы
+ * к живой базе. Тело { node, db, table, fields }. DDL исполняется на
+ * целевой базе (data/<db>.db), карточка и её DDL-файл синхронизируются
+ * в базе проекта. Возвращает фактические поля из живой таблицы.
+ */
+function handleDbApply(response, project, body) {
+  if (!hasDb(project)) return fail(response, 404, `проекта ${project} нет`);
+  const node = String(body?.node ?? '');
+  const dbName = String(body?.db ?? '');
+  const table = String(body?.table ?? '');
+  const fields = Array.isArray(body?.fields) ? body.fields : null;
+  if (!NAME_SAFE.test(node) || !NAME_SAFE.test(dbName) || !NAME_SAFE.test(table)) {
+    return fail(response, 400, 'недопустимые узел, база или таблица');
+  }
+  if (!fields || fields.some((field) => !field || typeof field.name !== 'string' || typeof field.type !== 'string')) {
+    return fail(response, 400, 'ожидался список полей { name, type, pk?, fk? }');
+  }
+  const normalized = fields.map((field) => ({
+    name: field.name,
+    type: field.type,
+    ...(field.pk ? { pk: true } : {}),
+    ...(field.fk ? { fk: String(field.fk) } : {})
+  }));
+
+  const projectDb = getDb(project);
+  if (!getNodeDoc(projectDb, node)) return fail(response, 404, `узла ${node} нет`);
+  const nodeCard = getNodeDoc(projectDb, node);
+  if (nodeCard.role !== 'data' || nodeCard.preset !== 'source') {
+    return fail(response, 400, 'применять можно только к карточке таблицы (узел данных)');
+  }
+
+  // Целевая база: для собственного хранилища проекта — уже открытый файл,
+  // для чужого (warehouse.db) — открываем на запись.
+  let target;
+  let closeAfter = false;
+  try {
+    if (dbName === project) {
+      target = projectDb;
+    } else {
+      const file = join(dataRoot, `${dbName}.db`);
+      // Файла может не быть — конструктор базы начинается с пустого файла.
+      target = new DatabaseSync(file);
+      closeAfter = true;
+    }
+
+    const live = target.prepare(`PRAGMA table_info(${JSON.stringify(table)})`).all();
+    const liveColumns = live.map((column) => ({ name: column.name, type: column.type, pk: column.pk > 0 }));
+    const liveFks = target.prepare(`PRAGMA foreign_key_list(${JSON.stringify(table)})`).all()
+      .map((fk) => ({ from: fk.from, table: fk.table }));
+
+    const plan = planTableOps(table, liveColumns, liveFks, normalized);
+    for (const statement of plan.statements) target.exec(statement);
+
+    // Фактическая схема после применения — источник для карточки.
+    const after = target.prepare(`PRAGMA table_info(${JSON.stringify(table)})`).all();
+    const afterFks = target.prepare(`PRAGMA foreign_key_list(${JSON.stringify(table)})`).all()
+      .filter((fk) => fk.table !== table) // самоссылка в карточку не попадает
+      .map((fk) => [fk.from, fk.table]);
+    const fkByColumn = new Map(afterFks);
+    const actual = after.map((column) => ({
+      name: column.name,
+      type: column.type || '—',
+      ...(column.pk > 0 ? { pk: true } : {}),
+      ...(fkByColumn.has(column.name) ? { fk: fkByColumn.get(column.name) } : {})
+    }));
+
+    const sql = createTableSql(table, actual);
+    syncTableCard(projectDb, node, table, actual, sql);
+    return sendJson(response, 200, { ok: true, kind: plan.kind, summary: plan.summary, fields: actual, sql });
+  } catch (error) {
+    return fail(response, 400, `DDL не применён: ${error instanceof Error ? error.message : String(error)}`);
+  } finally {
+    if (closeAfter) target?.close();
+  }
+}
+
+/** PUT содержимого узла: правка файла в node_files (скрипты lua, DDL, html). */async function putDataContent(request, response, pathname) {
   const match = pathname.match(/^\/data\/([^/]+)\/levels\/([^/]+)\/nodes\/([^/]+)\/content\/(.+)$/);
   if (!match) {
     fail(response, 404, 'не найдено');
@@ -657,6 +736,13 @@ async function handleRun(response, body) {
   if (match) {
     if (request.method !== 'POST') return fail(response, 405, 'транзакция: поддерживается POST');
     return handleTransaction(response, match[1], await readBody(request));
+  }
+
+  match = pathname.match(DB_APPLY_ROUTE);
+  if (match) {
+    if (request.method !== 'POST') return fail(response, 405, 'применение DDL: поддерживается POST');
+    const body = await readBody(request);
+    return handleDbApply(response, match[1], body);
   }
 
   match = pathname.match(NODE_ROUTE);
