@@ -18,6 +18,11 @@
       "description": "Роль файлового узла (preset=source): код, конфигурация или данные.",
       "enum": ["code", "conf", "data"]
     },
+    "fields": {
+      "description": "Поля таблицы (role=data): вертикальный список в карточке узла.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/field" }
+    },
     "contract": { "$ref": "#/$defs/contract" },
     "params": {
       "type": "array",
@@ -66,6 +71,17 @@
     "position": { "$ref": "#/$defs/position" }
   },
   "$defs": {
+    "field": {
+      "type": "object",
+      "required": ["name", "type"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "type": { "type": "string" },
+        "pk": { "type": "boolean" },
+        "fk": { "type": "string", "description": "Таблица, на которую ссылается внешний ключ." }
+      }
+    },
     "port": {
       "type": "object",
       "required": ["id", "name", "type"],

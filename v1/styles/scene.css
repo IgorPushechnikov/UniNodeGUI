@@ -496,8 +496,22 @@
   display: none;
 }
 
+/* Карточка таблицы БД: строки полей */
+.node .fname {
+  fill: var(--ink);
+  font-size: 9.5px;
+  pointer-events: none;
+}
+
+.node .ftype {
+  fill: var(--dim);
+  font-size: 8.5px;
+  pointer-events: none;
+}
+
 #scene[data-lod="minimal"] .plab,
 #scene[data-lod="minimal"] .nsub,
-#scene[data-lod="minimal"] .nconst {
+#scene[data-lod="minimal"] .nconst,
+#scene[data-lod="minimal"] .ftype {
   display: none;
 }
