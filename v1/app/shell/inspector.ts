@@ -6,6 +6,7 @@ import type { ContractStatus } from '@shared/facade/index';
 import type { AppState, Store } from '../state.ts';
 import type { Commands } from '../modules/edit/commands.ts';
 import { dbCatalog, contractForTable, patchWithField, patchWithTable, templateItem } from '../modules/edit/db-templates.ts';
+import { createTableSql } from '@shared/db/index';
 import type { Contract, Effect, Field, Node, NodeTask, Port, PortType, PresetKind, TaskStatus } from '@shared/types/domain.ts';
 import { TASK_GLYPH, TASK_LABEL, TASK_STATUSES, isTaskStatus, taskOf } from '../modules/task/task.ts';
 
@@ -199,6 +200,8 @@ export interface InspectorActions {
   clearRun(): void;
   /** Правка содержимого узла (скрипт, DDL): PUT файла в node_files. */
   saveContent(nodeId: string, entry: string, text: string): Promise<void>;
+  /** Применение полей карточки таблицы к живой базе (POST /db/apply). */
+  applyDbTable?(nodeId: string): Promise<void>;
   openPreview(nodeId: string): void;
   commands: Commands;
   contractChanged?(): void;
@@ -325,8 +328,20 @@ export function createInspector({ titleEl, tabsEl, bodyEl, store, actions }: Ins
       (item) => [item.id, item.title] as [string, string]
     );
 
+    // Имя таблицы живёт в хвосте идентификатора: data-<база>--<таблица>.
+    const tableSlug = node.id.split('--').pop() ?? node.title;
+    const preview = htmlEl('pre', { class: 'ddl-preview' }, createTableSql(tableSlug, fields));
+    const applyBtn = htmlEl(
+      'button',
+      { class: 'pbtn', type: 'button', title: 'CREATE/ALTER на живой базе и синхронизация карточки' },
+      'Применить к базе'
+    );
+    applyBtn.addEventListener('click', () => void actions.applyDbTable?.(node.id));
+
     bodyEl.append(
       field('Конструктор БД', ...rows),
+      field('DDL', preview),
+      field('Живая база', applyBtn),
       field(
         'Добавить поле из шаблона',
         editSelect(fieldOptions, fieldOptions[0]?.[0] ?? '', (id) => {
@@ -344,7 +359,7 @@ export function createInspector({ titleEl, tabsEl, bodyEl, store, actions }: Ins
       htmlEl(
         'div',
         { class: 'muted' },
-        'Поля и порты правятся на карточке, Ctrl+Z отменяет. Связь FK протягивается от родителя вручную; DDL обновится при пересборке карты.'
+        'Поля и порты правятся на карточке, Ctrl+Z отменяет. «Применить к базе» исполняет DDL на живой базе (создание, переименование, добавление колонок, перестройка) и возвращает карточку по фактической схеме.'
       )
     );
   }

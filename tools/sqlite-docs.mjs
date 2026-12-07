@@ -394,6 +394,26 @@ export function putContentFile(db, nodeId, fileName, content) {
   return { name: fileName, mime };
 }
 
+/**
+ * Синхронизация карточки таблицы после применения DDL к живой базе:
+ * fields_json узла, порты (PK — выходы, FK — входы) и DDL в node_files
+ * приводятся к фактической схеме таблицы. fields — прочитанные из базы
+ * PRAGMA table_info/foreign_key_list, уже приведённые к форме Field.
+ */
+export function syncTableCard(db, nodeId, tableName, fields, ddlSql) {
+  inTransaction(db, () => {
+    db.prepare('UPDATE nodes SET fields_json = ? WHERE node_id = ?').run(JSON.stringify(fields), nodeId);
+    db.prepare('DELETE FROM ports WHERE node_id = ?').run(nodeId);
+    const insPort = db.prepare('INSERT INTO ports (node_id, port_id, side, name, type, port_ord) VALUES (?, ?, ?, ?, ?, ?)');
+    const pk = fields.filter((field) => field.pk);
+    const outs = pk.length > 0 ? pk : [{ name: 'строки' }];
+    const ins = fields.filter((field) => field.fk);
+    outs.forEach((port, index) => insPort.run(nodeId, `${nodeId}-o${index + 1}`, 'out', port.name, 'any', index));
+    ins.forEach((port, index) => insPort.run(nodeId, `${nodeId}-i${index + 1}`, 'in', port.name, 'any', index));
+    putContentFile(db, nodeId, `${tableName}.sql`, ddlSql);
+  });
+}
+
 // ------------------------------------------------------------
 // Журнал прогонов (ADR-0009): запись при каждом запуске узла-файла
 // ------------------------------------------------------------

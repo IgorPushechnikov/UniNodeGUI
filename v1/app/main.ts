@@ -2,7 +2,7 @@ import { createStore } from './state.ts';
 import type { RunRecord } from './state.ts';
 import { readRoute, routeUrl, writeRoute } from './boot/route.ts';
 import { paths } from './boot/paths.ts';
-import { loadLevel, loadLevelBundle, loadProject, resetCache } from './boot/load.ts';
+import { loadLevel, loadLevelBundle, loadProject, resetCache, dropLevel } from './boot/load.ts';
 import { applyPreferences } from './shell/preferences.ts';
 import { dropLegacySettings, getSettings, importLegacySettings, loadSettings, saveSettings } from './boot/settings.ts';
 import { createResizers } from './shell/splitter.ts';
@@ -95,6 +95,7 @@ interface AppActions {
   runNode(nodeId: string): Promise<void>;
   clearRun(): void;
   saveContent(nodeId: string, entry: string, text: string): Promise<void>;
+  applyDbTable(nodeId: string): Promise<void>;
   openPreview(nodeId: string): void;
   closePreview(): void;
   backgroundMenu(x: number, y: number): void;
@@ -776,6 +777,33 @@ Object.assign(actions, {
     }
     protocolView.log(protocol.event('edit.content', { node: nodeId, entry }));
     overlays.toast('Содержимое сохранено');
+  },
+  applyDbTable: async (nodeId: string) => {
+    const state = store.get();
+    if (!state.projectId) return;
+    const node = state.nodes.find((item) => item.id === nodeId);
+    if (!node?.fields?.length) {
+      overlays.toast('У узла нет полей для применения', 'warn');
+      return;
+    }
+    // data-<база>--<таблица>: база и таблица выводятся из идентификатора.
+    const [dbPart, tablePart] = nodeId.split('--');
+    const db = (dbPart ?? '').replace(/^data-/, '');
+    const table = tablePart ?? node.title;
+    try {
+      const response = await fetch(`/api/projects/${encodeURIComponent(state.projectId)}/db/apply`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ node: nodeId, db, table, fields: node.fields })
+      });
+      const result = (await response.json()) as { ok?: boolean; error?: string; kind?: string; summary?: string };
+      if (!response.ok || !result.ok) throw new Error(result.error ?? `HTTP ${response.status}`);
+      protocolView.log(protocol.event('db.apply', { node: nodeId, table, kind: result.kind }));
+      overlays.toast(`БД: ${result.summary ?? 'готово'}`);
+      if (state.levelId) dropLevel(state.projectId, state.levelId);
+    } catch (error) {
+      overlays.toast(`DDL не применён: ${error instanceof Error ? error.message : String(error)}`, 'warn');
+    }
   },
   openPreview,
   closePreview,

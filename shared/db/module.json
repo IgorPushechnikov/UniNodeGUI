@@ -1,0 +1,8 @@
+{
+  "id": "shared.db",
+  "name": "Конструктор БД",
+  "role": "Поля карточки таблицы в DDL SQLite: CREATE и план применения к живой базе",
+  "depends": [],
+  "exports": ["createTableSql", "planTableOps"],
+  "group": "Общие"
+}
