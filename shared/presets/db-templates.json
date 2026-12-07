@@ -1,0 +1,152 @@
+{
+  "format": "uninode-db-templates/1.0",
+  "description": "Шаблоны конструктора БД (SQLite): структура без данных. Поля и таблицы применяются к карточкам узлов данных в инспекторе; индексы и триггеры — заготовки SQL до появления записи DDL в живую базу.",
+  "categories": [
+    {
+      "id": "field",
+      "title": "Поля",
+      "items": [
+        {
+          "id": "id-int",
+          "title": "Ключ INTEGER (rowid)",
+          "description": "Суррогатный первичный ключ: INTEGER PRIMARY KEY — синоним rowid, самый быстрый вариант в SQLite.",
+          "field": { "name": "id", "type": "INTEGER", "pk": true }
+        },
+        {
+          "id": "id-text",
+          "title": "Ключ TEXT (UUID)",
+          "description": "Текстовый первичный ключ для идентификаторов, которые рождаются вне БД (UUID, ULID).",
+          "field": { "name": "id", "type": "TEXT", "pk": true }
+        },
+        {
+          "id": "name",
+          "title": "Имя",
+          "description": "Человекочитаемое название записи.",
+          "field": { "name": "name", "type": "TEXT" }
+        },
+        {
+          "id": "code",
+          "title": "Код",
+          "description": "Короткий машинный код или слаг; обычно с UNIQUE-индексом.",
+          "field": { "name": "code", "type": "TEXT" }
+        },
+        {
+          "id": "num",
+          "title": "Число",
+          "description": "Числовое значение (количество, сумма, вес).",
+          "field": { "name": "value", "type": "REAL" }
+        },
+        {
+          "id": "flag",
+          "title": "Флаг",
+          "description": "Булев признак: 0/1 (в SQLite отдельного булева типа нет).",
+          "field": { "name": "is_active", "type": "INTEGER" }
+        },
+        {
+          "id": "created-at",
+          "title": "Момент создания",
+          "description": "Дата и время создания записи в ISO 8601 (TEXT).",
+          "field": { "name": "created_at", "type": "TEXT" }
+        },
+        {
+          "id": "updated-at",
+          "title": "Момент изменения",
+          "description": "Дата и время последнего изменения; обновляется триггером trg-updated-at.",
+          "field": { "name": "updated_at", "type": "TEXT" }
+        },
+        {
+          "id": "fk-ref",
+          "title": "Ссылка на родителя",
+          "description": "Внешний ключ INTEGER на родительскую таблицу; имя и цель правятся после вставки. Связь на схеме протягивается вручную от родителя к потомку.",
+          "field": { "name": "parent_id", "type": "INTEGER", "fk": "родитель" }
+        }
+      ]
+    },
+    {
+      "id": "table",
+      "title": "Таблицы",
+      "items": [
+        {
+          "id": "dictionary",
+          "title": "Справочник",
+          "description": "Именованный список сущностей: ключ, имя, код, флаг активности, моменты создания и изменения.",
+          "fields": [
+            { "name": "id", "type": "INTEGER", "pk": true },
+            { "name": "name", "type": "TEXT" },
+            { "name": "code", "type": "TEXT" },
+            { "name": "is_active", "type": "INTEGER" },
+            { "name": "created_at", "type": "TEXT" },
+            { "name": "updated_at", "type": "TEXT" }
+          ]
+        },
+        {
+          "id": "journal",
+          "title": "Журнал",
+          "description": "Поток событий: ключ, момент события, уровень и текст; новые записи дописываются в конец.",
+          "fields": [
+            { "name": "id", "type": "INTEGER", "pk": true },
+            { "name": "occurred_at", "type": "TEXT" },
+            { "name": "level", "type": "TEXT" },
+            { "name": "message", "type": "TEXT" }
+          ]
+        },
+        {
+          "id": "document",
+          "title": "Документ",
+          "description": "Запись с крупным текстом: ключ, заголовок, тело, момент создания.",
+          "fields": [
+            { "name": "id", "type": "INTEGER", "pk": true },
+            { "name": "title", "type": "TEXT" },
+            { "name": "body", "type": "TEXT" },
+            { "name": "created_at", "type": "TEXT" }
+          ]
+        },
+        {
+          "id": "link",
+          "title": "Связка (многие-ко-многим)",
+          "description": "Два внешних ключа, оба в первичном ключе; имена и цели правятся после вставки.",
+          "fields": [
+            { "name": "left_id", "type": "INTEGER", "pk": true, "fk": "левая" },
+            { "name": "right_id", "type": "INTEGER", "pk": true, "fk": "правая" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "index",
+      "title": "Индексы",
+      "items": [
+        {
+          "id": "idx-simple",
+          "title": "Обычный индекс",
+          "description": "Ускоряет выборку и соединения по полю.",
+          "sql": "CREATE INDEX idx_<таблица>_<поле> ON <таблица>(<поле>);"
+        },
+        {
+          "id": "idx-unique",
+          "title": "Уникальный индекс",
+          "description": "Запрещает дубли: правило целостности, а не только скорость.",
+          "sql": "CREATE UNIQUE INDEX uq_<таблица>_<поле> ON <таблица>(<поле>);"
+        }
+      ]
+    },
+    {
+      "id": "trigger",
+      "title": "Триггеры",
+      "items": [
+        {
+          "id": "trg-updated-at",
+          "title": "Штамп изменения",
+          "description": "При каждом UPDATE ставит updated_at в текущее время.",
+          "sql": "CREATE TRIGGER trg_<таблица>_updated_at\nAFTER UPDATE ON <таблица>\nBEGIN\n  UPDATE <таблица> SET updated_at = datetime('now') WHERE rowid = NEW.rowid;\nEND;"
+        },
+        {
+          "id": "trg-log-delete",
+          "title": "Аудит удаления",
+          "description": "Перед DELETE копирует строку в журнал <таблица>_log.",
+          "sql": "CREATE TRIGGER trg_<таблица>_log_delete\nBEFORE DELETE ON <таблица>\nBEGIN\n  INSERT INTO <таблица>_log (deleted_at, payload) VALUES (datetime('now'), OLD.rowid);\nEND;"
+        }
+      ]
+    }
+  ]
+}

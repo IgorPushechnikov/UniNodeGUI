@@ -11,7 +11,7 @@ import { validate } from './schema.mjs';
  */
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const schemas = {};
-for (const name of ['node', 'edges', 'level', 'project', 'presets', 'settings']) {
+for (const name of ['node', 'edges', 'level', 'project', 'presets', 'settings', 'db-templates']) {
   schemas[name] = JSON.parse(await readFile(join(ROOT, 'shared', 'schema', `${name}.schema.json`), 'utf8'));
 }
 
@@ -120,6 +120,26 @@ const report = (path, errors) => {
 
 const presetsFile = join(ROOT, 'shared', 'presets', 'presets.json');
 report(presetsFile, validate(schemas.presets, await readJson(presetsFile)));
+
+// Каталог шаблонов БД: схема плюс живая связка «у шаблона есть payload».
+const dbTemplates = await readJson(join(ROOT, 'shared', 'presets', 'db-templates.json'));
+report(join(ROOT, 'shared', 'presets', 'db-templates.json'), validate(schemas['db-templates'], dbTemplates));
+check(
+  'у каждого шаблона БД есть поле, поля или sql',
+  dbTemplates.categories.every((category) =>
+    category.items.every((item) => item.field || item.fields || item.sql)
+  )
+);
+check(
+  'у шаблонов полей и таблиц нет sql, у индексов и триггеров нет полей',
+  dbTemplates.categories.every((category) =>
+    category.items.every((item) =>
+      (category.id === 'field' || category.id === 'table')
+        ? !item.sql
+        : !item.field && !item.fields
+    )
+  )
+);
 
 const settingsFile = join(ROOT, 'settings.json');
 if (existsSync(settingsFile)) report(settingsFile, validate(schemas.settings, await readJson(settingsFile)));
