@@ -9,7 +9,7 @@ import {
   openDatabase, createProjectDatabase, inTransaction,
   getProjectDoc, getIndexDoc, getLevelDoc, getEdgesDoc, getNodeDoc, getContentFile,
   putNode, deleteNode, putEdges, putLevel, deleteLevel, putProject, renameProject, projectStats,
-  putRun, listRuns
+  putContentFile, putRun, listRuns
 } from './sqlite-docs.mjs';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -138,6 +138,49 @@ function hasDb(project) {
   } catch {
     return false;
   }
+}
+
+/** PUT содержимого узла: правка файла в node_files (скрипты lua, DDL, html). */
+async function putDataContent(request, response, pathname) {
+  const match = pathname.match(/^\/data\/([^/]+)\/levels\/([^/]+)\/nodes\/([^/]+)\/content\/(.+)$/);
+  if (!match) {
+    fail(response, 404, 'не найдено');
+    return;
+  }
+  const [, project, level, nodeId, rawFile] = match;
+  if (!hasDb(project)) {
+    fail(response, 404, `проекта ${project} нет`);
+    return;
+  }
+  if (!NAME_SAFE.test(level) || !NAME_SAFE.test(nodeId)) {
+    fail(response, 400, 'недопустимый уровень или узел');
+    return;
+  }
+  // Имя файла — плоское, без пути: node_files не каталог.
+  const file = rawFile.split('/').pop() ?? '';
+  if (!NAME_SAFE.test(file)) {
+    fail(response, 400, 'недопустимое имя файла');
+    return;
+  }
+  const db = getDb(project);
+  const node = getNodeDoc(db, nodeId);
+  if (!node) {
+    fail(response, 404, `узла ${nodeId} нет`);
+    return;
+  }
+  const owner = db.prepare('SELECT level_id FROM level_nodes WHERE node_id = ? AND level_id = ?').get(nodeId, level);
+  if (!owner) {
+    fail(response, 404, `узла ${nodeId} нет на уровне ${level}`);
+    return;
+  }
+  const body = await readBody(request);
+  const content = typeof body?.content === 'string' ? body.content : null;
+  if (content === null) {
+    fail(response, 400, 'ожидался объект { content: "…" }');
+    return;
+  }
+  const saved = putContentFile(db, nodeId, file, content);
+  report(response, `data/${project}/levels/${level}/nodes/${nodeId}/content/${file}`, saved);
 }
 
 /** Чтение данных по старым адресам: документы собираются из БД на лету. */
@@ -736,6 +779,10 @@ async function handle(request, response) {
     }
 
     if (pathname.startsWith('/data/')) {
+      if (request.method === 'PUT') {
+        await putDataContent(request, response, pathname);
+        return;
+      }
       await serveData(response, pathname);
       return;
     }

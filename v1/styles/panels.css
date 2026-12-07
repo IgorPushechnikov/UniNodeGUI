@@ -289,24 +289,50 @@
   margin: 0 4px 4px 0;
 }
 
-/* Строка поля в конструкторе БД: метка ключа, имя, тип, кнопка уборки. */
+/* Строка поля в конструкторе БД: имя, тип, ключ, ссылка, кнопка уборки. */
 .dbfield {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: 6px;
   padding: 2px 0;
   font-size: 11px;
 }
 
-.dbfield .mono {
-  font-family: var(--mono);
+.dbfield .edit {
+  width: auto;
+  padding: 2px 4px;
   font-size: 10.5px;
+}
+
+.dbfield .dbf-name {
   flex: 1;
+  min-width: 60px;
+}
+
+.dbfield .dbf-type {
+  max-width: 86px;
 }
 
 .dbfield .pbtn {
   margin: 0;
   padding: 0 6px;
+}
+
+/* Редактор содержимого узла: скрипты lua, DDL, html. */
+.content-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.content-edit {
+  width: 100%;
+  min-height: 220px;
+  resize: vertical;
+  font-size: 10.5px;
+  line-height: 1.45;
+  white-space: pre;
+  overflow-x: auto;
 }
 
 .hit.issue .hn {

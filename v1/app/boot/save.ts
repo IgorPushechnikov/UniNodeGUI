@@ -65,6 +65,8 @@ export type TxOperation =
 
 export interface Saver {
   node(projectId: string, levelId: string, node: Node): Promise<SaveOutcome>;
+  /** Правка содержимого узла (скрипт lua, DDL, html): файл в node_files. */
+  content(projectId: string, levelId: string, nodeId: string, entry: string, text: string): Promise<SaveOutcome>;
   removeNode(projectId: string, levelId: string, nodeId: string): Promise<SaveOutcome>;
   edges(projectId: string, levelId: string, edges: Edge[]): Promise<SaveOutcome>;
   level(projectId: string, levelId: string, level: Level): Promise<SaveOutcome>;
@@ -192,6 +194,18 @@ export function createSaver(options: SaverOptions = {}): Saver {
         url: url(`projects/${segment(projectId)}/levels/${segment(levelId)}/nodes/${segment(node.id)}`),
         body: node,
         label: `узел ${node.id}`,
+        after: () => dropLevel(projectId, levelId)
+      });
+    },
+
+    content(projectId, levelId, nodeId, entry, text) {
+      const file = entry.replace(/^content\//, '');
+      return enqueue({
+        key: `content:${projectId}/${levelId}/${nodeId}/${file}`,
+        method: 'PUT',
+        url: `data/${segment(projectId)}/levels/${segment(levelId)}/nodes/${segment(nodeId)}/content/${segment(file)}`,
+        body: { content: text },
+        label: `содержимое ${nodeId}/${file}`,
         after: () => dropLevel(projectId, levelId)
       });
     },

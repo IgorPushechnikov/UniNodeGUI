@@ -424,6 +424,16 @@ try {
   const keptNode = await nodeDoc(NODE);
   check('файл после отказа не изменился', typeof keptNode.position.x === 'number', String(keptNode.position.x));
 
+  // 9е. Правка содержимого узла: PUT файла в node_files и чтение назад.
+  const putContent = await evaluate(
+    `fetch('/data/${PROJECT}/levels/${LEVEL}/nodes/${NODE}/content/edit-test.lua', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ content: '-- правка из smoke\\nreturn 1' }) }).then((r) => r.json())`
+  );
+  check('содержимое записано', putContent.ok === true, putContent.error ?? putContent.mime);
+  const readBack = await evaluate(
+    `fetch('/data/${PROJECT}/levels/${LEVEL}/nodes/${NODE}/content/edit-test.lua').then((r) => r.text())`
+  );
+  check('содержимое прочиталось назад', readBack.includes('return 1'), readBack.slice(0, 40));
+
   // 10. Мультивыбор и свёртка в группу.
   const A = 'l-accept-g2';
   const B = 'l-accept-g3';

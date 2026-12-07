@@ -498,7 +498,7 @@
 
 /* Карточка таблицы БД: строки полей */
 .node .fname {
-  fill: var(--ink);
+  fill: var(--txt);
   font-size: 9.5px;
   pointer-events: none;
 }
