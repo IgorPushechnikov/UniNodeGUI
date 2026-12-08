@@ -70,14 +70,6 @@
     background: var(--bg); color: var(--txt); font: 12px/1.4 inherit;
   }
   .create input:focus { outline: none; border-color: var(--line2); }
-  /* Файловый выбор — в общем стиле окна: рамка поля, подпись как плейсхолдер. */
-  .create input[type="file"] { color: var(--faint); cursor: pointer; }
-  .create input[type="file"]::file-selector-button {
-    margin-right: 10px; padding: 7px 14px; border-radius: 4px;
-    border: 1px solid var(--line2); background: var(--surf2); color: var(--txt);
-    font: 500 12px/1.2 inherit; cursor: pointer;
-  }
-  .create input[type="file"]::file-selector-button:hover { background: var(--surf3, #3a3a3a); }
   .create button {
     padding: 7px 14px; border-radius: 4px; border: 1px solid var(--line2); cursor: pointer;
     background: var(--surf2); color: var(--txt);
@@ -87,8 +79,16 @@
   .create button:disabled { opacity: .5; cursor: not-allowed; }
   .create .note { grid-column: 1 / -1; }
   .create .note.err { color: var(--amber); }
-  .create.import { grid-template-columns: minmax(0, 1fr); }
-  @media (max-width: 720px) { .create { grid-template-columns: 1fr; } }
+  /* Поле имени файла — как текстовые поля; кнопка «Открыть» — общая .create button. */
+  .filefield {
+    display: block; width: 100%; padding: 6px 8px; border-radius: 4px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--faint);
+    font: 12px/1.4 inherit; cursor: pointer;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .filefield.chosen { color: var(--txt); }
+  .create.import { grid-template-columns: minmax(0, 1fr) auto; }
+  @media (max-width: 720px) { .create, .create.import { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -138,8 +138,10 @@
   <h2>Открыть проект из файла</h2>
   <div class="create import" id="import-box">
     <label>Файл проекта (.db)
-      <input type="file" id="import-file" accept=".db">
+      <span class="filefield" id="import-name" title="Нажмите, чтобы выбрать файл">Файл не выбран</span>
+      <input type="file" id="import-file" accept=".db" hidden>
     </label>
+    <button type="button" id="import-pick">Открыть</button>
     <p class="note" id="import-status">Выберете файл — копия сразу попадёт в data/ и проект откроется. Оригинал остаётся нетронутым, принимаются только файлы проектов ПОТОКа.</p>
   </div>
 
@@ -321,12 +323,19 @@
   });
 
   var importFile = document.getElementById('import-file');
+  var importName = document.getElementById('import-name');
+  var importPick = document.getElementById('import-pick');
   var importStatus = document.getElementById('import-status');
+
+  importPick.addEventListener('click', function () { importFile.click(); });
+  importName.addEventListener('click', function () { importFile.click(); });
 
   importFile.addEventListener('change', function () {
     var file = importFile.files[0];
     importFile.value = '';
     if (!file) return;
+    importName.textContent = file.name;
+    importName.classList.add('chosen');
     importStatus.className = 'note';
     importStatus.textContent = 'открываю…';
     fetch('api/projects/import', {
@@ -345,6 +354,8 @@
       .catch(function (error) {
         importStatus.className = 'note err';
         importStatus.textContent = 'Не открыт: ' + error.message;
+        importName.textContent = 'Файл не выбран';
+        importName.classList.remove('chosen');
       });
   });
 

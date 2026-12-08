@@ -39,7 +39,7 @@ node tools/check-imports.mjs    # точки входа
 node tools/check-data.mjs       # валидатор по всем проектам в data/
 node tools/check-save.mjs       # очередь записи (28)
 node tools/check-run.mjs        # журнал прогонов (19)
-node tools/smoke.mjs            # дымовой по интерфейсу (53)
+node tools/smoke.mjs            # дымовой по интерфейсу (54)
 node tools/smoke-edit.mjs       # правка через headless Chrome (58)
 node tools/smoke-dbapply.mjs    # конструктор БД: DDL на живой базе (12)
 ```
