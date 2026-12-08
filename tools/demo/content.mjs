@@ -2,21 +2,29 @@
 
 const LUA_TEMPLATE = (title) => `-- ${title}
 -- Входы приходят таблицей inbox, выходы пишутся в outbox.
+
+local function itogo(rows)
+  local summa = 0
+  for _, row in ipairs(rows) do
+    summa = summa + (row.qty or 0)
+  end
+  return summa
+end
+
+local function pusto(doc)
+  return doc == nil or doc.rows == nil
+end
+
 local doc = inbox[1]
 
-if doc == nil then
+if pusto(doc) then
   outbox.error = "нет документа"
   return
 end
 
 local rows = doc.rows or {}
-local total = 0
 
-for _, row in ipairs(rows) do
-  total = total + (row.qty or 0)
-end
-
-outbox.itog = { count = #rows, total = total }
+outbox.itog = { count = #rows, total = itogo(rows) }
 `;
 
 const PROMPT_TEMPLATE = (title) => `# ${title}

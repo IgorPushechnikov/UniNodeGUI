@@ -237,6 +237,20 @@
   color: var(--txt);
 }
 
+/* Символы внутри файла в дереве «Структура»: строка ниже файла, имя — моно. */
+.entry.sym {
+  padding-block: 3px;
+}
+
+.entry.sym .nm {
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.entry.sym .kd {
+  opacity: 0.75;
+}
+
 .hit {
   display: block;
   width: 100%;

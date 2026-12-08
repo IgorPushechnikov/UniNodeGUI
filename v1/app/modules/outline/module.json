@@ -1,0 +1,8 @@
+{
+  "id": "app.outline",
+  "name": "Структура файла",
+  "role": "Лёгкий сканер содержимого файла для дерева «Структура»: импорты, функции, классы, типы, таблицы и поля",
+  "depends": ["app.boot"],
+  "exports": ["scanOutline", "loadOutline", "OUTLINE_KIND_LABEL", "OutlineItem"],
+  "group": "Сцена"
+}

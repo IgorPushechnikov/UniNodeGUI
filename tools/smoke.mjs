@@ -395,6 +395,36 @@ try {
   await evaluate(`document.querySelector('#rail-body .entry .fold:not(.blank)')?.click()`);
   const rowsBack = await evaluate(`document.querySelectorAll('#rail-body .entry').length`);
   check('структура: ветка разворачивается значком', rowsBack === rowsBefore, String(rowsBack));
+  // Outline: разворачивание файла показывает структуру содержимого,
+  // клик по символу открывает файл в инспекторе на нужной строке.
+  await evaluate(
+    `(() => { const row = [...document.querySelectorAll('#rail-body .entry')].find((r) => r.querySelector('.kd')?.textContent === 'скрипт'); row?.querySelector('.fold')?.click(); return row ? (row.querySelector('.nm')?.textContent ?? '') : ''; })()`
+  );
+  // «чтение…» — промежуточная строка: ждём настоящие символы или честную пустоту.
+  await waitFor(
+    `[...document.querySelectorAll('#rail-body .entry.sym .nm')].some((n) => n.textContent !== 'чтение…')`,
+    'символы файла в дереве'
+  );
+  const symText = await evaluate(
+    `[...document.querySelectorAll('#rail-body .entry.sym')].map((r) => (r.querySelector('.nm')?.textContent ?? '') + ':' + (r.querySelector('.kd')?.textContent ?? '')).join(', ')`
+  );
+  check('структура: outline файла показывает функции', symText.includes('функция'), symText);
+  await evaluate(`document.querySelector('#rail-body .entry.sym')?.click()`);
+  await waitFor(`window.uninode.store.get().inspectorTab === 'content'`, 'вкладка содержимого по символу');
+  await waitFor(
+    `(() => { const box = document.querySelector('.content-edit'); return !!box && box.selectionEnd > box.selectionStart; })()`,
+    'строка выделена в содержимом',
+    12000
+  );
+  const focusLine = await evaluate(
+    `(() => { const box = document.querySelector('.content-edit'); return box ? box.value.slice(box.selectionStart, box.selectionEnd) : ''; })()`
+  );
+  check('структура: клик по символу открывает строку', focusLine.includes('local function'), focusLine);
+  await evaluate(
+    `[...document.querySelectorAll('#rail-body .entry')].find((r) => r.querySelector('.kd')?.textContent === 'скрипт')?.querySelector('.fold')?.click()`
+  );
+  await waitFor(`document.querySelectorAll('#rail-body .entry.sym').length === 0`, 'символы скрыты после свёртки');
+  check('структура: свёртка файла прячет символы', true);
   const catalogText = await evaluate(`document.querySelector('#rail-tabs .tab[data-tab="catalog"]')?.click(); document.getElementById('rail-body').textContent`);
   check('каталог: только шаблоны, без навигации', !catalogText.includes('Внутри уровня') && !catalogText.includes('Уровень выше'), catalogText.slice(0, 80));
   await evaluate(`document.getElementById('btn-home').click()`);

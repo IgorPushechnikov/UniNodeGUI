@@ -2,6 +2,8 @@ import { clear, fmt, htmlEl } from '../lib/dom.ts';
 import { childrenOf, findLevel } from '@shared/graph/index';
 import { searchNodes } from '../modules/search/search.ts';
 import { loadPresets, presetsList } from '../modules/edit/presets.ts';
+import { loadOutline, OUTLINE_KIND_LABEL } from '../modules/outline/outline.ts';
+import type { OutlineItem } from '../modules/outline/outline.ts';
 import { TASK_GLYPH, TASK_LABEL, TASK_STATUSES } from '../modules/task/task.ts';
 import type { AppState, IndexEntry, Store } from '../state.ts';
 import type { SearchHit } from '../modules/search/search.ts';
@@ -11,6 +13,7 @@ export interface RailActions {
   up(): void;
   addNode(presetId: string): void;
   openHit(hit: SearchHit): void;
+  openSymbol(target: { level: string; node: string; line?: number }): void;
   toggleBookmark(levelId: string | null): void;
 }
 
@@ -37,6 +40,12 @@ export function createRail({ tabsEl, bodyEl, searchEl, store, actions }: RailOpt
   loadPresets()
     .then(() => render())
     .catch((error) => console.error(`каталог пресетов: ${error instanceof Error ? error.message : String(error)}`));
+
+  // Раскрытые файлы и их структура: кэш переживает перерисовки панели,
+  // структура читается лениво — при первом разворачивании файла.
+  const filesOpen = new Set<string>();
+  const outlineCache = new Map<string, OutlineItem[]>();
+  const outlinePending = new Set<string>();
 
   function section(title: string): HTMLElement {
     return htmlEl('div', { class: 'grouplbl' }, title);
@@ -183,6 +192,71 @@ export function createRail({ tabsEl, bodyEl, searchEl, store, actions }: RailOpt
       return row;
     };
 
+    /** Цвет символа в дереве: у каждой природы своя точка. */
+    const KIND_COLOR: Record<string, string> = {
+      import: 'note',
+      function: 'op',
+      class: 'boundary',
+      type: 'ai',
+      const: 'group',
+      table: 'boundary',
+      field: 'group',
+      style: 'ai',
+      script: 'ai',
+      anchor: 'note'
+    };
+
+    /** Строка символа внутри файла: как строка дерева, но без свёртки и тише. */
+    const symbolRow = (options: {
+      name: string;
+      sub: string;
+      color: string;
+      depth: number;
+      guides: boolean[];
+      last: boolean;
+      active: boolean;
+      onClick?: () => void;
+    }): HTMLElement => {
+      const row = treeRow({
+        name: options.name,
+        sub: options.sub,
+        color: options.color,
+        depth: options.depth,
+        guides: options.guides,
+        last: options.last,
+        foldable: false,
+        isFolded: false,
+        active: options.active,
+        onClick: options.onClick ?? (() => {})
+      });
+      row.classList.add('sym');
+      return row;
+    };
+
+    /** Развернуть или свернуть файл; при первом разворачивании читается структура. */
+    const toggleFile = (file: IndexEntry, levelId: string): void => {
+      if (filesOpen.has(file.id)) {
+        filesOpen.delete(file.id);
+        render();
+        return;
+      }
+      filesOpen.add(file.id);
+      const projectId = store.get().projectId;
+      if (projectId && !outlineCache.has(file.id) && !outlinePending.has(file.id)) {
+        outlinePending.add(file.id);
+        void loadOutline(projectId, levelId, file.id)
+          .then((items) => {
+            outlineCache.set(file.id, items);
+          })
+          .catch((error) => console.error(`структура файла: ${error instanceof Error ? error.message : String(error)}`))
+          .finally(() => {
+            outlinePending.delete(file.id);
+            render();
+          });
+      }
+      render();
+    };
+
     const seen = new Set<string>();
     const walk = (id: string, depth: number, guides: boolean[], last: boolean): void => {
       if (seen.has(id)) return;
@@ -211,6 +285,8 @@ export function createRail({ tabsEl, bodyEl, searchEl, store, actions }: RailOpt
       const hasChildren = children.length > 0;
       const nextGuides = [...guides, !last];
       files.forEach((file, index) => {
+        const isFileLast = !hasChildren && index === files.length - 1;
+        const open = filesOpen.has(file.id);
         bodyEl.append(
           treeRow({
             name: file.title,
@@ -218,13 +294,59 @@ export function createRail({ tabsEl, bodyEl, searchEl, store, actions }: RailOpt
             color: presetColor.get(file.preset) ?? 'group',
             depth: depth + 1,
             guides: nextGuides,
-            last: !hasChildren && index === files.length - 1,
-            foldable: false,
-            isFolded: false,
+            last: isFileLast,
+            foldable: true,
+            isFolded: !open,
             active: file.id === state.selectedId && level.id === state.levelId,
-            onClick: () => actions.openHit({ ...file, score: 0, levelName: level.name })
+            onClick: () => actions.openHit({ ...file, score: 0, levelName: level.name }),
+            onToggle: () => toggleFile(file, level.id)
           })
         );
+        if (!open) return;
+        const items = outlineCache.get(file.id);
+        const symGuides = [...nextGuides, !isFileLast];
+        if (!items) {
+          bodyEl.append(
+            symbolRow({
+              name: outlinePending.has(file.id) ? 'чтение…' : 'структуры нет',
+              sub: '',
+              color: 'note',
+              depth: depth + 2,
+              guides: symGuides,
+              last: true,
+              active: false
+            })
+          );
+          return;
+        }
+        if (items.length === 0) {
+          bodyEl.append(
+            symbolRow({
+              name: '— пусто —',
+              sub: '',
+              color: 'note',
+              depth: depth + 2,
+              guides: symGuides,
+              last: true,
+              active: false
+            })
+          );
+          return;
+        }
+        items.forEach((item, itemIndex) => {
+          bodyEl.append(
+            symbolRow({
+              name: item.label,
+              sub: OUTLINE_KIND_LABEL[item.kind] ?? item.kind,
+              color: KIND_COLOR[item.kind] ?? 'group',
+              depth: depth + 2,
+              guides: symGuides,
+              last: itemIndex === items.length - 1,
+              active: false,
+              onClick: () => actions.openSymbol({ level: level.id, node: file.id, line: item.line })
+            })
+          );
+        });
       });
       children.forEach((child, index) => {
         walk(child.id, depth + 1, nextGuides, index === children.length - 1);
