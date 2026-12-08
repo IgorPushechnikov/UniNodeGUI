@@ -125,6 +125,15 @@
     <p class="note" id="p-status">Проект создаётся пустым: один корневой уровень без узлов. Идентификатор — имя папки в data/.</p>
   </form>
 
+  <h2>Открыть проект из файла</h2>
+  <form class="create" id="import-form" autocomplete="off">
+    <label>Файл проекта (.db)
+      <input type="file" id="import-file" accept=".db">
+    </label>
+    <button type="submit" id="import-btn" disabled>Открыть</button>
+    <p class="note" id="import-status">Копия файла попадает в data/ — оригинал остаётся нетронутым. Принимаются только файлы проектов ПОТОКа.</p>
+  </form>
+
   <h2>Документация</h2>
   <ul>
     <li><a href="Docs/01-Обзор.md">01. Обзор</a></li>
@@ -133,6 +142,7 @@
     <li><a href="Docs/04-Протокол.md">04. Протокол</a></li>
     <li><a href="Docs/05-Дизайн-система.md">05. Дизайн-система</a></li>
     <li><a href="Docs/06-Дорожная-карта.md">06. Дорожная карта</a></li>
+    <li><a href="Docs/07-API.md">07. API</a></li>
     <li><a href="Docs/ADR/README.md">Архитектурные решения</a></li>
     <li><a href="Docs/Обсуждение/README.md">Протоколы обсуждений</a></li>
   </ul>
@@ -288,6 +298,45 @@
         status.className = 'note err';
         status.textContent = 'Не создан: ' + error.message;
         button.disabled = false;
+      });
+  });
+
+  var importForm = document.getElementById('import-form');
+  var importFile = document.getElementById('import-file');
+  var importBtn = document.getElementById('import-btn');
+  var importStatus = document.getElementById('import-status');
+
+  importFile.addEventListener('change', function () {
+    importBtn.disabled = importFile.files.length === 0;
+  });
+
+  importForm.addEventListener('submit', function (event) {
+    event.preventDefault();
+    var file = importFile.files[0];
+    if (!file) return;
+    importBtn.disabled = true;
+    importStatus.className = 'note';
+    importStatus.textContent = 'открываю…';
+    fetch('api/projects/import', {
+      method: 'POST',
+      headers: { 'content-type': 'application/octet-stream', 'x-filename': encodeURIComponent(file.name) },
+      body: file
+    })
+      .then(function (response) {
+        return response.json().then(function (data) { return { ok: response.ok, data: data }; });
+      })
+      .then(function (result) {
+        if (!result.ok) throw new Error(result.data.error || 'не получилось');
+        importStatus.textContent = 'Открыт как «' + result.data.project.name + '» — data/' + result.data.project.id + '.db';
+        importFile.value = '';
+        load();
+      })
+      .catch(function (error) {
+        importStatus.className = 'note err';
+        importStatus.textContent = 'Не открыт: ' + error.message;
+      })
+      .then(function () {
+        importBtn.disabled = importFile.files.length === 0;
       });
   });
 

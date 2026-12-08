@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdtemp, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -398,6 +398,51 @@ try {
     body: JSON.stringify({ id: 'warehouse', name: 'x' })
   }).then((response) => response.status);
   check('API: занятый id отклонён', duplicate === 409, String(duplicate));
+
+  // Импорт стороннего проекта: путь, загрузка, отказ на чужом файле, уборка.
+  for (const id of ['tmp-imp-src', 'tmp-imp-src-2', 'tmp-imp-src-3']) {
+    await fetch(`${BASE}/api/projects/${id}`, { method: 'DELETE' }).catch(() => {});
+  }
+  const impMade = await fetch(`${BASE}/api/projects`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ id: 'tmp-imp-src', name: 'Импорт-источник' })
+  }).then((response) => response.status);
+  check('API: импорт-источник создан', impMade === 201, String(impMade));
+  const byPath = await fetch(`${BASE}/api/projects/import-path`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ path: 'data/tmp-imp-src.db' })
+  }).then((response) => response.json());
+  check(
+    'API: импорт по пути — коллизия решена суффиксом',
+    byPath.ok === true && byPath.project?.id === 'tmp-imp-src-2',
+    JSON.stringify(byPath).slice(0, 140)
+  );
+  const copyManifest = await fetch(`${BASE}/data/tmp-imp-src-2/project.json`).then((response) => response.json());
+  check('API: у копии id = имени файла', copyManifest.id === 'tmp-imp-src-2', String(copyManifest.id));
+  const impBytes = await readFile(join(DATA, 'tmp-imp-src.db'));
+  const byUpload = await fetch(`${BASE}/api/projects/import`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/octet-stream', 'x-filename': encodeURIComponent('tmp-imp-src.db') },
+    body: impBytes
+  }).then((response) => response.json());
+  check(
+    'API: импорт загрузкой',
+    byUpload.ok === true && byUpload.project?.id === 'tmp-imp-src-3',
+    JSON.stringify(byUpload).slice(0, 140)
+  );
+  const junk = await fetch(`${BASE}/api/projects/import-path`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ path: 'settings.json' })
+  }).then((response) => response.status);
+  check('API: чужой файл на импорте отклонён', junk === 400, String(junk));
+  for (const id of ['tmp-imp-src', 'tmp-imp-src-2', 'tmp-imp-src-3']) {
+    await fetch(`${BASE}/api/projects/${id}`, { method: 'DELETE' });
+  }
+  const impClean = await stat(join(DATA, 'tmp-imp-src-2.db')).then(() => false).catch(() => true);
+  check('API: импортированные проекты убраны', impClean, 'файлов нет');
 
   await evaluate(`(() => { const n = document.getElementById('p-name'); n.value = 'Тестовый проект'; n.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   const slug = await evaluate(`document.getElementById('p-id').value`);
