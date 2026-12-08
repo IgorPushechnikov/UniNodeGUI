@@ -25,6 +25,7 @@
 
 ```
 npm run serve          # сервер на http://localhost:8080 (порт можно аргументом)
+npm run electron       # десктоп-обёртка Electron: окно с вкладками, сервер поднимает сама
 npm run build          # vite build → v1/dist (сервер отдаёт интерфейс из dist)
 npm run typecheck      # tsc --noEmit
 npm run demo           # пересоздать демо-проект «Склад» (warehouse.db)
@@ -54,8 +55,8 @@ smoke-тесты работают на временных копиях прое�
 - `shared/` — общий код клиента и сервера: типы, валидация, генератор DDL
   (`shared/db`), схемы JSON (`shared/schema`), каталоги пресетов и шаблонов
   БД (`shared/presets`).
-- `tools/` — сервер (`serve.mjs`), хранилище (`sqlite-docs.mjs`), проверки
-  и утилиты сборки/выгрузки.
+- `tools/` — сервер (`serve.mjs`), хранилище (`sqlite-docs.mjs`),
+  Electron-обёртка (`electron/`), проверки и утилиты сборки/выгрузки.
 - `data/` — только файлы SQLite: один проект — один файл
   (`uninode-gui.db` — карта самого репозитория, `warehouse.db` — демо).
   JSON-деревьев в data/ нет; обмен — `tools/export-json.mjs` → `.cache/export`.
@@ -81,4 +82,5 @@ smoke-тесты работают на временных копиях прое�
    карты» — что делаем следующим; сделанное помечено «(сделано)».
 3. Спорные решения смотреть в `Docs/ADR/`, ход обсуждения — `Docs/Обсуждение/`.
 4. Сервер для ручной проверки: `npm run serve`, интерфейс —
-   `http://localhost:8080/v1/index.html` (v1), хаб проектов — `/index.html`.
+   `http://localhost:8080/v1/index.html` (v1), хаб проектов — `/index.html`;
+   либо `npm run electron` — то же в десктоп-окне с вкладками.

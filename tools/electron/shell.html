@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>ПОТОК</title>
+  <style>
+    /* Полоса вкладок в гамме приложения (base.css): графит, светло-серый текст. */
+    html, body {
+      margin: 0;
+      height: 100%;
+      overflow: hidden;
+      background: #1c1c1c;
+      font: 12px/1 'Segoe UI', system-ui, sans-serif;
+      color: #d9d9d9;
+      user-select: none;
+    }
+    #strip {
+      display: flex;
+      align-items: stretch;
+      height: 40px;
+      border-bottom: 1px solid #383838;
+      background: #232323;
+    }
+    #tabs {
+      display: flex;
+      align-items: stretch;
+      overflow: hidden;
+      max-width: calc(100% - 68px);
+    }
+    .tab {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      max-width: 200px;
+      padding: 0 8px 0 12px;
+      margin: 5px 2px 0;
+      border-radius: 7px 7px 0 0;
+      background: transparent;
+      color: #a3a3a3;
+      cursor: default;
+      white-space: nowrap;
+    }
+    .tab.active {
+      background: #2b2b2b;
+      color: #d9d9d9;
+      box-shadow: 0 1px 0 #2b2b2b;
+    }
+    .tab .tt {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .tab .close {
+      flex: none;
+      width: 16px;
+      height: 16px;
+      line-height: 15px;
+      border-radius: 3px;
+      text-align: center;
+      font-size: 11px;
+      color: #757575;
+    }
+    .tab .close:hover {
+      background: #3a3a3a;
+      color: #d9d9d9;
+    }
+    #new {
+      align-self: center;
+      width: 26px;
+      height: 26px;
+      margin-left: 4px;
+      border: none;
+      border-radius: 5px;
+      background: transparent;
+      color: #a3a3a3;
+      font-size: 15px;
+      cursor: pointer;
+    }
+    #new:hover {
+      background: #313131;
+      color: #d9d9d9;
+    }
+    #rest {
+      flex: 1;
+    }
+  </style>
+</head>
+<body>
+  <div id="strip">
+    <button id="new" title="Новая вкладка (Ctrl+T)">+</button>
+    <div id="tabs"></div>
+    <div id="rest"></div>
+  </div>
+  <script>
+    'use strict';
+    const tabsEl = document.getElementById('tabs');
+
+    function draw(tabs) {
+      tabsEl.textContent = '';
+      for (const tab of tabs) {
+        const row = document.createElement('div');
+        row.className = `tab${tab.active ? ' active' : ''}`;
+        row.dataset.id = String(tab.id);
+        row.title = tab.url;
+        const label = document.createElement('span');
+        label.className = 'tt';
+        label.textContent = tab.title;
+        const close = document.createElement('span');
+        close.className = 'close';
+        close.textContent = '×';
+        close.title = 'Закрыть вкладку (Ctrl+W)';
+        row.append(label, close);
+        row.addEventListener('click', (event) => {
+          if (event.target === close) window.potok.closeTab(tab.id);
+          else window.potok.activate(tab.id);
+        });
+        // Средняя кнопка — закрыть, как в браузере.
+        row.addEventListener('auxclick', (event) => {
+          if (event.button === 1) window.potok.closeTab(tab.id);
+        });
+        tabsEl.append(row);
+      }
+    }
+
+    document.getElementById('new').addEventListener('click', () => window.potok.newTab());
+    // Двойной клик по пустому месту полосы — новая вкладка.
+    document.getElementById('rest').addEventListener('dblclick', () => window.potok.newTab());
+
+    window.potok.onChanged(draw);
+    window.potok.list().then(draw);
+  </script>
+</body>
+</html>

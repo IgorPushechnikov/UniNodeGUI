@@ -959,6 +959,8 @@ store.subscribe((state) => {
     topbar.render();
     rail.render();
     inspector.render();
+    // Заголовок окна: в десктоп-обёртке он становится названием вкладки.
+    document.title = state.project ? `ПОТОК · ${state.project.name}` : 'ПОТОК';
   }
   if (changed('levelId') || changed('level') || changed('nodes') || changed('edges')) {
     scene.render();

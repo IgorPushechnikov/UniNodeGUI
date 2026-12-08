@@ -2,6 +2,7 @@
   "name": "uninode-gui",
   "private": true,
   "type": "module",
+  "main": "tools/electron/main.mjs",
   "description": "Прототип узлового интерфейса: сервер на Node, интерфейс собирается Vite",
   "engines": {
     "node": ">=24.13.0"
@@ -10,6 +11,7 @@
     "start": "node tools/serve.mjs --open",
     "serve": "node tools/serve.mjs",
     "dev": "node tools/dev.mjs",
+    "electron": "electron .",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
     "open": "node tools/open.mjs",
@@ -19,6 +21,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
+    "electron": "43.4.1",
     "typescript": "^7.0.2",
     "vite": "^8.4.1"
   }
