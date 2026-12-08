@@ -40,6 +40,8 @@ export interface IndexEntry {
   title: string;
   preset: string;
   boundary?: string | null;
+  /** Роль файлового узла (code/conf/data); у остальных пресетов роли нет. */
+  role?: string | null;
   /** Статус задания (планирование, ADR-0009); у групп — хранимый, но показывается свёртка. */
   taskStatus?: string;
 }

@@ -276,7 +276,7 @@ export function getProjectDoc(db) {
 export function getIndexDoc(db) {
   return {
     nodes: db.prepare(
-      `SELECT n.node_id AS id, ln.level_id AS level, n.title, n.preset, n.boundary, n.task_status
+      `SELECT n.node_id AS id, ln.level_id AS level, n.title, n.preset, n.boundary, n.role, n.task_status
        FROM level_nodes ln
        JOIN levels l ON l.level_id = ln.level_id
        JOIN nodes n ON n.node_id = ln.node_id
@@ -287,6 +287,7 @@ export function getIndexDoc(db) {
       title: row.title,
       preset: row.preset,
       ...(row.boundary === null ? {} : { boundary: row.boundary }),
+      ...(row.role === null || row.role === undefined ? {} : { role: row.role }),
       ...(row.task_status === null || row.task_status === undefined ? {} : { taskStatus: row.task_status })
     }))
   };
