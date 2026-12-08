@@ -1066,6 +1066,12 @@ async function probe(candidate) {
 function listenOn(candidate) {
   return new Promise((resolveListen, rejectListen) => {
     const server = createServer(handle);
+    // Долгие паузы между запросами (пауза пользователя, прогон smoke-тестов):
+    // тайм-аут keep-alive по умолчанию (5 с) устраивает гонку с переиспользованием
+    // сокета в браузере — запрос уходит в момент закрытия соединения и виснет,
+    // если фильтр антивируса не пропускает закрытие. Держим соединение дольше.
+    server.keepAliveTimeout = 72_000;
+    server.headersTimeout = 73_000;
     server.once('error', (error) => {
       if (error.code === 'EADDRINUSE') resolveListen(null);
       else rejectListen(error);

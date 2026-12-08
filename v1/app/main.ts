@@ -86,6 +86,7 @@ interface AppActions {
   openWindow(levelId: string | null): void;
   openSettings(): void;
   openHit(hit: SearchHit): void;
+  openSymbol(target: { level: string; node: string; line?: number }): void;
   toggleBookmark(levelId: string | null): void;
   nodeMenu(node: Node | undefined, x: number, y: number): void;
   edgeMenu(edgeId: string, x: number, y: number): void;
@@ -759,6 +760,11 @@ Object.assign(actions, {
   openWindow,
   openSettings,
   openHit: (hit: SearchHit) => openLevel(hit.level, hit.id),
+  openSymbol: ({ level, node, line }: { level: string; node: string; line?: number }) => {
+    openLevel(level, node);
+    store.set({ inspectorTab: 'content' });
+    inspector.reveal(node, line ?? 0);
+  },
   toggleBookmark,
   nodeMenu,
   edgeMenu,

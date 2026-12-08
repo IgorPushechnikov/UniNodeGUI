@@ -218,11 +218,15 @@ export interface InspectorOptions {
 
 export interface Inspector {
   render(): void;
+  /** Показать содержимое узла и подсветить строку (переход из дерева «Структура»). */
+  reveal(nodeId: string, line: number): void;
 }
 
 /** Правая панель: свойства, контракт, содержимое, связи выбранного узла. */
 export function createInspector({ titleEl, tabsEl, bodyEl, store, actions }: InspectorOptions): Inspector {
   let contentToken = 0;
+  // Отложенный переход к строке содержимого: применяется после загрузки текста.
+  let contentFocus: { node: string; line: number } | null = null;
 
   for (const tab of tabsEl.querySelectorAll<HTMLElement>('.inspector-tab')) {
     tab.addEventListener('click', () => store.set({ inspectorTab: tab.dataset.tab ?? '' }));
@@ -651,6 +655,20 @@ export function createInspector({ titleEl, tabsEl, bodyEl, store, actions }: Ins
         if (token === contentToken) {
           box.value = text;
           save.disabled = true;
+          const focus = contentFocus;
+          if (focus && focus.node === node.id) {
+            contentFocus = null;
+            if (focus.line > 0) {
+              const lines = text.split('\n');
+              const index = Math.min(Math.max(focus.line - 1, 0), lines.length - 1);
+              const target = lines[index] ?? '';
+              const start = lines.slice(0, index).reduce((sum, current) => sum + current.length + 1, 0);
+              box.focus();
+              box.setSelectionRange(start, start + target.length);
+              const lineHeight = parseFloat(getComputedStyle(box).lineHeight) || 16;
+              box.scrollTop = Math.max(0, index * lineHeight - box.clientHeight / 2);
+            }
+          }
         }
       })
       .catch((error) => {
@@ -762,5 +780,12 @@ export function createInspector({ titleEl, tabsEl, bodyEl, store, actions }: Ins
     else renderProperties(state, node);
   }
 
-  return { render };
+  /** Переход к строке содержимого: вкладка «Содержимое» уже или будет открыта,
+   *  позиция применяется, когда текст файла загружен. */
+  function reveal(nodeId: string, line: number): void {
+    contentFocus = { node: nodeId, line };
+    render();
+  }
+
+  return { render, reveal };
 }
