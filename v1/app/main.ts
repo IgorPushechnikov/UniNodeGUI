@@ -66,7 +66,8 @@ const store = createStore<AppState>({
   lastRuns: {},
   previewNode: null,
   lod: 'full',
-  bookmarks: []
+  bookmarks: [],
+  treeFolded: []
 });
 /**
  * Полный набор действий интерфейса: хаб, через который панели зовут друг друга.
@@ -985,7 +986,7 @@ store.subscribe((state) => {
     renderPreview(state);
     tabsView.render();
   }
-  if (changed('railTab') || changed('search') || changed('bookmarks') || changed('issues')) rail.render();
+  if (changed('railTab') || changed('search') || changed('bookmarks') || changed('issues') || changed('treeFolded')) rail.render();
   if (changed('inspectorTab')) inspector.render();
   if (changed('lod')) {
     scene.applyLod();

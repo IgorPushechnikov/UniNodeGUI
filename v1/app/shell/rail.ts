@@ -137,36 +137,100 @@ export function createRail({ tabsEl, bodyEl, searchEl, store, actions }: RailOpt
     }
     const presetColor = new Map(presetsList().map((preset) => [preset.id, preset.color]));
 
+    // Свёртка ветвей: что свернул пользователь; цепочка до текущего уровня всегда развёрнута.
+    const ancestors = new Set<string>();
+    for (let cursor = state.levelId ? findLevel(project.levels, state.levelId) : undefined; cursor?.parent; cursor = findLevel(project.levels, cursor.parent)) {
+      ancestors.add(cursor.parent);
+    }
+    const folded = new Set(state.treeFolded.filter((id) => !ancestors.has(id)));
+    const toggle = (id: string): void => {
+      const next = new Set(state.treeFolded);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      store.set({ treeFolded: [...next] });
+    };
+
+    /** Строка дерева: линии ствола и ветки, значок свёртки, точка-цвет, имя, подпись. */
+    const treeRow = (options: {
+      name: string;
+      sub: string;
+      color: string;
+      depth: number;
+      guides: boolean[];
+      last: boolean;
+      foldable: boolean;
+      isFolded: boolean;
+      active: boolean;
+      onClick: () => void;
+      onToggle?: () => void;
+    }): HTMLElement => {
+      const row = entry({ name: options.name, sub: options.sub, color: options.color, active: options.active, onClick: options.onClick });
+      row.classList.add('tree');
+      const guides = htmlEl('span', { class: 'guides' });
+      for (let column = 0; column < options.depth; column += 1) {
+        guides.append(htmlEl('span', { class: `guide${options.guides[column] ? ' line' : ''}` }));
+      }
+      guides.append(htmlEl('span', { class: `guide join${options.last ? ' elbow' : ''}` }));
+      if (options.foldable) {
+        const { onToggle } = options;
+        const mark = htmlEl('span', { class: 'fold', title: options.isFolded ? 'Развернуть' : 'Свернуть' }, options.isFolded ? '▸' : '▾');
+        if (onToggle) mark.addEventListener('click', (event) => { event.stopPropagation(); onToggle(); });
+        row.prepend(mark);
+      } else {
+        row.prepend(htmlEl('span', { class: 'fold blank' }));
+      }
+      row.prepend(guides);
+      return row;
+    };
+
     const seen = new Set<string>();
-    const walk = (id: string, depth: number): void => {
+    const walk = (id: string, depth: number, guides: boolean[], last: boolean): void => {
       if (seen.has(id)) return;
       seen.add(id);
       const level = findLevel(project.levels, id);
       if (!level) return;
       const files = filesByLevel.get(id) ?? [];
-      const folder = entry({
-        name: level.name,
-        sub: String(files.length),
-        color: 'boundary',
-        active: level.id === state.levelId,
-        onClick: () => actions.navigate(level.id)
+      const children = childrenOf(project.levels, id);
+      const isFolded = folded.has(id);
+      bodyEl.append(
+        treeRow({
+          name: level.name,
+          sub: String(files.length),
+          color: 'boundary',
+          depth,
+          guides,
+          last,
+          foldable: files.length > 0 || children.length > 0,
+          isFolded,
+          active: level.id === state.levelId,
+          onClick: () => actions.navigate(level.id),
+          onToggle: () => toggle(level.id)
+        })
+      );
+      if (isFolded) return;
+      const hasChildren = children.length > 0;
+      const nextGuides = [...guides, !last];
+      files.forEach((file, index) => {
+        bodyEl.append(
+          treeRow({
+            name: file.title,
+            sub: fileLabel(file),
+            color: presetColor.get(file.preset) ?? 'group',
+            depth: depth + 1,
+            guides: nextGuides,
+            last: !hasChildren && index === files.length - 1,
+            foldable: false,
+            isFolded: false,
+            active: file.id === state.selectedId && level.id === state.levelId,
+            onClick: () => actions.openHit({ ...file, score: 0, levelName: level.name })
+          })
+        );
       });
-      folder.style.paddingLeft = `${8 + depth * 12}px`;
-      bodyEl.append(folder);
-      for (const file of files) {
-        const row = entry({
-          name: file.title,
-          sub: fileLabel(file),
-          color: presetColor.get(file.preset) ?? 'group',
-          active: file.id === state.selectedId && level.id === state.levelId,
-          onClick: () => actions.openHit({ ...file, score: 0, levelName: level.name })
-        });
-        row.style.paddingLeft = `${8 + (depth + 1) * 12}px`;
-        bodyEl.append(row);
-      }
-      for (const child of childrenOf(project.levels, id)) walk(child.id, depth + 1);
+      children.forEach((child, index) => {
+        walk(child.id, depth + 1, nextGuides, index === children.length - 1);
+      });
     };
-    walk(project.rootLevel, 0);
+    walk(project.rootLevel, 0, [], true);
 
     if (seen.size === 0) {
       bodyEl.append(htmlEl('div', { class: 'empty' }, 'Уровней нет.'));

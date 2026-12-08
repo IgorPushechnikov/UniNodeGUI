@@ -102,4 +102,6 @@ export interface AppState {
   previewNode: string | null;
   lod: 'minimal' | 'compact' | 'full';
   bookmarks: string[];
+  /** Свёрнутые ветви дерева в «Структуре» (id уровней); сессия, не настройки. */
+  treeFolded: string[];
 }

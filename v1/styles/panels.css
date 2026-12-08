@@ -173,6 +173,70 @@
   padding-left: 20px;
 }
 
+/* Дерево структуры: линии ствола и веток, значок свёртки. */
+.entry.tree {
+  padding-left: 4px;
+  padding-right: 5px;
+  gap: 6px;
+}
+
+.entry .guides {
+  display: flex;
+  flex: none;
+  align-self: stretch;
+}
+
+.entry .guide {
+  position: relative;
+  width: 13px;
+  flex: none;
+}
+
+/* Ствол: вертикаль продолжается сквозь строку, перекрывая зазор между строками. */
+.entry .guide.line::before,
+.entry .guide.join::before {
+  content: '';
+  position: absolute;
+  left: 6px;
+  top: -3px;
+  bottom: -3px;
+  border-left: 1px solid var(--line);
+}
+
+/* Ветка: горизонтальный отвод к строке. */
+.entry .guide.join::after {
+  content: '';
+  position: absolute;
+  left: 6px;
+  right: -2px;
+  top: 50%;
+  border-top: 1px solid var(--line);
+}
+
+/* Последняя ветка: уголок — вертикаль обрывается на половине строки. */
+.entry .guide.join.elbow::before {
+  bottom: 50%;
+}
+
+.entry .fold {
+  flex: none;
+  width: 14px;
+  text-align: center;
+  font-size: 10px;
+  line-height: 1;
+  color: var(--dim);
+  cursor: pointer;
+  user-select: none;
+}
+
+.entry .fold.blank {
+  cursor: default;
+}
+
+.entry .fold:hover {
+  color: var(--txt);
+}
+
 .hit {
   display: block;
   width: 100%;
