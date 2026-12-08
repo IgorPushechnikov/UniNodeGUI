@@ -78,6 +78,7 @@
   .create button:disabled { opacity: .5; cursor: not-allowed; }
   .create .note { grid-column: 1 / -1; }
   .create .note.err { color: var(--amber); }
+  .create.import { grid-template-columns: minmax(0, 1fr); }
   @media (max-width: 720px) { .create { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -126,13 +127,12 @@
   </form>
 
   <h2>Открыть проект из файла</h2>
-  <form class="create" id="import-form" autocomplete="off">
+  <div class="create import" id="import-box">
     <label>Файл проекта (.db)
       <input type="file" id="import-file" accept=".db">
     </label>
-    <button type="submit" id="import-btn" disabled>Открыть</button>
-    <p class="note" id="import-status">Копия файла попадает в data/ — оригинал остаётся нетронутым. Принимаются только файлы проектов ПОТОКа.</p>
-  </form>
+    <p class="note" id="import-status">Выберете файл — копия сразу попадёт в data/ и проект откроется. Оригинал остаётся нетронутым, принимаются только файлы проектов ПОТОКа.</p>
+  </div>
 
   <h2>Документация</h2>
   <ul>
@@ -301,20 +301,13 @@
       });
   });
 
-  var importForm = document.getElementById('import-form');
   var importFile = document.getElementById('import-file');
-  var importBtn = document.getElementById('import-btn');
   var importStatus = document.getElementById('import-status');
 
   importFile.addEventListener('change', function () {
-    importBtn.disabled = importFile.files.length === 0;
-  });
-
-  importForm.addEventListener('submit', function (event) {
-    event.preventDefault();
     var file = importFile.files[0];
+    importFile.value = '';
     if (!file) return;
-    importBtn.disabled = true;
     importStatus.className = 'note';
     importStatus.textContent = 'открываю…';
     fetch('api/projects/import', {
@@ -327,16 +320,12 @@
       })
       .then(function (result) {
         if (!result.ok) throw new Error(result.data.error || 'не получилось');
-        importStatus.textContent = 'Открыт как «' + result.data.project.name + '» — data/' + result.data.project.id + '.db';
-        importFile.value = '';
-        load();
+        // Проект уже в data/ — открываем сразу, как при создании.
+        window.location.href = 'v1/?project=' + encodeURIComponent(result.data.project.id);
       })
       .catch(function (error) {
         importStatus.className = 'note err';
         importStatus.textContent = 'Не открыт: ' + error.message;
-      })
-      .then(function () {
-        importBtn.disabled = importFile.files.length === 0;
       });
   });
 

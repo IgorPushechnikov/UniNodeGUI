@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { copyFile, mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -487,6 +487,28 @@ try {
   );
   const gone = await stat(join(DATA, `${TEST_PROJECT}.db`)).then(() => false).catch(() => true);
   check('проект удалён с диска', gone, 'файла БД нет');
+
+  // Импорт через хаб: выбранный файл сразу открывает проект, без кнопки.
+  await send('Page.navigate', { url: `${BASE}/index.html` });
+  await waitFor(`document.readyState === 'complete' && !!document.getElementById('import-file')`, 'секция импорта на хабе');
+  await fetch(`${BASE}/api/projects`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ id: 'tmp-imp-ui', name: 'Открывашка' })
+  });
+  const sourceCopy = join(tmpdir(), 'tmp-imp-ui-src.db');
+  await copyFile(join(DATA, 'tmp-imp-ui.db'), sourceCopy);
+  await fetch(`${BASE}/api/projects/tmp-imp-ui`, { method: 'DELETE' });
+  const hubDoc = await send('DOM.getDocument', {});
+  const hubInput = await send('DOM.querySelector', { nodeId: hubDoc.result.root.nodeId, selector: '#import-file' });
+  await send('DOM.setFileInputFiles', { files: [sourceCopy], nodeId: hubInput.result.nodeId });
+  await waitFor(`location.pathname === '/v1/' && location.search.includes('project=tmp-imp-ui')`, 'автооткрытие выбранного файла');
+  check('импорт: выбранный файл открывает проект', true, 'tmp-imp-ui');
+  await send('Page.navigate', { url: `${BASE}/index.html` });
+  await waitFor(`[...document.querySelectorAll('#projects .card b')].some(b => b.textContent === 'Открывашка')`, 'карточка открытого проекта');
+  check('импорт: открытый проект в списке', true, 'Открывашка');
+  await fetch(`${BASE}/api/projects/tmp-imp-ui`, { method: 'DELETE' });
+  await rm(sourceCopy, { force: true }).catch(() => {});
 
   check('без ошибок в консоли', consoleErrors.length === 0, consoleErrors.join(' | ') || '0');
 } finally {
