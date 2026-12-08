@@ -323,7 +323,8 @@ async function listProjects() {
     const project = entry.name.slice(0, -'.db'.length);
     if (!NAME.test(project)) continue;
     try {
-      projects.push(projectStats(getDb(project)));
+      const info = await stat(join(dataRoot, entry.name));
+      projects.push({ ...projectStats(getDb(project)), modified: Math.round(info.mtimeMs) });
     } catch {
       // битый файл — не проект
     }

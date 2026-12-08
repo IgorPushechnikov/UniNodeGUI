@@ -467,6 +467,7 @@ try {
     `[...document.querySelectorAll('#projects .card')].find(a => a.textContent.includes('Проверка API'))?.textContent ?? ''`
   );
   check('карточка проекта в списке', card.includes('1 уровней') && card.includes('0 узлов'), card.trim());
+  check('карточка проекта: время изменения', /\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}/.test(card), card.trim());
 
   await evaluate(`window.prompt = () => 'Проект переименован'; window.confirm = () => true`);
   await evaluate(

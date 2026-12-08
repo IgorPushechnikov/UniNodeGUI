@@ -51,7 +51,7 @@
 
 | Маршрут | Метод | Назначение |
 | --- | --- | --- |
-| `/api/projects` **[есть]** | GET | список проектов из `data/*.db`: `{id, name, levels, nodes, atoms}` |
+| `/api/projects` **[есть]** | GET | список проектов из `data/*.db`: `{id, name, levels, nodes, atoms, modified}` — время изменения файла БД в мс эпохи |
 | `/api/projects` **[есть]** | POST | новый проект `{id, name}`: один корневой уровень `l-root`; 409, если есть |
 | `/api/projects/<p>` **[есть]** | PUT | манифест проекта целиком (схема `project`) |
 | `/api/projects/<p>` **[есть]** | PATCH | переименование `{name}` |
