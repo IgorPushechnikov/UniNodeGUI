@@ -378,6 +378,16 @@ try {
   await waitFor(`document.getElementById('inspector-body').textContent.includes('Последний прогон')`, 'блок журнала в инспекторе');
   await waitFor(`document.getElementById('inspector-body').textContent.includes('падение по задумке')`, 'текст ошибки в инспекторе');
   check('журнал: инспектор показывает прогон', true, luaId);
+
+  // Структура: дерево проекта — уровни-папки, узлы-файлы.
+  await evaluate(`document.querySelector('#rail-tabs .tab[data-tab="structure"]')?.click()`);
+  await waitFor(`document.getElementById('rail-body').textContent.includes('Файлы проекта')`, 'дерево файлов');
+  const treeRows = await evaluate(`document.querySelectorAll('#rail-body .entry').length`);
+  check('структура: уровни и файлы в дереве', treeRows > 10, String(treeRows));
+  const scriptRow = await evaluate(`[...document.querySelectorAll('#rail-body .entry .kd')].some((k) => k.textContent === 'скрипт')`);
+  check('структура: файлы с подписью природы', scriptRow, 'скрипт виден');
+  const catalogText = await evaluate(`document.querySelector('#rail-tabs .tab[data-tab="catalog"]')?.click(); document.getElementById('rail-body').textContent`);
+  check('каталог: только шаблоны, без навигации', !catalogText.includes('Внутри уровня') && !catalogText.includes('Уровень выше'), catalogText.slice(0, 80));
   await evaluate(`document.getElementById('btn-home').click()`);
   await waitFor(
     `location.pathname === '/index.html' && document.querySelectorAll('#projects .card').length > 0`,
@@ -398,6 +408,12 @@ try {
     body: JSON.stringify({ id: 'warehouse', name: 'x' })
   }).then((response) => response.status);
   check('API: занятый id отклонён', duplicate === 409, String(duplicate));
+  const mapIndex = await fetch(`${BASE}/data/uninode-gui/index.json`).then((response) => response.json());
+  check(
+    'API: роль файла в индексе',
+    mapIndex.nodes.some((node) => node.role === 'code' || node.role === 'conf' || node.role === 'data'),
+    'роль у файлового узла'
+  );
 
   // Импорт стороннего проекта: путь, загрузка, отказ на чужом файле, уборка.
   for (const id of ['tmp-imp-src', 'tmp-imp-src-2', 'tmp-imp-src-3']) {

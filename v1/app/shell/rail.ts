@@ -3,7 +3,7 @@ import { childrenOf, findLevel } from '@shared/graph/index';
 import { searchNodes } from '../modules/search/search.ts';
 import { loadPresets, presetsList } from '../modules/edit/presets.ts';
 import { TASK_GLYPH, TASK_LABEL, TASK_STATUSES } from '../modules/task/task.ts';
-import type { AppState, Store } from '../state.ts';
+import type { AppState, IndexEntry, Store } from '../state.ts';
 import type { SearchHit } from '../modules/search/search.ts';
 
 export interface RailActions {
@@ -63,10 +63,9 @@ export function createRail({ tabsEl, bodyEl, searchEl, store, actions }: RailOpt
     return button;
   }
 
+  /** Каталог — только библиотека шаблонов: навигация по проекту живёт в «Структуре». */
   function renderCatalog(state: AppState): void {
-    const project = state.project;
-    const level = state.level;
-    if (!project || !level) return;
+    if (!state.project) return;
 
     bodyEl.append(section('Добавить узел'));
     const row = htmlEl('div', { class: 'preset-row' });
@@ -90,55 +89,19 @@ export function createRail({ tabsEl, bodyEl, searchEl, store, actions }: RailOpt
       row.append(chip);
     }
     bodyEl.append(row);
+  }
 
-    if (level.parent) {
-      const parent = findLevel(project.levels, level.parent);
-      if (parent) {
-        bodyEl.append(section('Уровень выше'));
-        bodyEl.append(
-          entry({
-            name: `↑ ${parent.name}`,
-            sub: fmt(parent.atoms),
-            color: 'boundary',
-            onClick: () => actions.up()
-          })
-        );
-      }
-    }
+  /** Узлы, которые в дереве считаются файлами: исходники, скрипты, страницы. */
+  const FILE_PRESETS = new Set(['source', 'lua', 'html']);
+  const ROLE_LABEL: Record<string, string> = { code: 'код', conf: 'конфиг', data: 'данные' };
 
-    const groups = state.nodes.filter((node) => node.childLevel);
-    bodyEl.append(section(groups.length ? 'Внутри уровня' : 'Вложенности нет'));
-    if (groups.length === 0) {
-      bodyEl.append(htmlEl('div', { class: 'empty' }, 'Уровень состоит из атомов. Вглубь вести некуда.'));
-    }
-    for (const node of groups) {
-      const child = findLevel(project.levels, node.childLevel ?? '');
-      const childId = node.childLevel;
-      bodyEl.append(
-        entry({
-          name: node.title,
-          sub: child ? fmt(child.atoms) : '?',
-          color: node.view?.color || 'group',
-          active: node.id === state.selectedId,
-          onClick: () => {
-            if (childId) actions.navigate(childId);
-          }
-        })
-      );
-    }
-
-    const root = findLevel(project.levels, project.rootLevel);
-    if (root && root.id !== level.id) {
-      bodyEl.append(section('Проект'));
-      bodyEl.append(
-        entry({
-          name: `⌂ ${root.name}`,
-          sub: fmt(root.atoms),
-          color: 'group',
-          onClick: () => actions.navigate(root.id)
-        })
-      );
-    }
+  /** Подпись файла в дереве: роль файлового узла, у скриптов и страниц — природа. */
+  function fileLabel(file: IndexEntry): string {
+    const label = file.role ? ROLE_LABEL[file.role] : undefined;
+    if (label) return label;
+    if (file.preset === 'lua') return 'скрипт';
+    if (file.preset === 'html') return 'страница';
+    return '';
   }
 
   function renderStructure(state: AppState): void {
@@ -162,25 +125,52 @@ export function createRail({ tabsEl, bodyEl, searchEl, store, actions }: RailOpt
       }
     }
 
-    bodyEl.append(section('Все уровни'));
+    // Дерево проекта как каталогов: уровни — папки, узлы-файлы — файлы.
+    // Индекс даёт все узлы с адресами уровней, порядок — порядок уровней и узлов в БД.
+    bodyEl.append(section('Файлы проекта'));
+    const filesByLevel = new Map<string, IndexEntry[]>();
+    for (const file of state.index?.nodes ?? []) {
+      if (!FILE_PRESETS.has(file.preset)) continue;
+      const list = filesByLevel.get(file.level);
+      if (list) list.push(file);
+      else filesByLevel.set(file.level, [file]);
+    }
+    const presetColor = new Map(presetsList().map((preset) => [preset.id, preset.color]));
+
     const seen = new Set<string>();
     const walk = (id: string, depth: number): void => {
       if (seen.has(id)) return;
       seen.add(id);
       const level = findLevel(project.levels, id);
       if (!level) return;
-      const button = entry({
+      const files = filesByLevel.get(id) ?? [];
+      const folder = entry({
         name: level.name,
-        sub: fmt(level.atoms),
-        color: depth === 0 ? 'group' : 'op',
+        sub: String(files.length),
+        color: 'boundary',
         active: level.id === state.levelId,
         onClick: () => actions.navigate(level.id)
       });
-      button.style.paddingLeft = `${8 + depth * 12}px`;
-      bodyEl.append(button);
+      folder.style.paddingLeft = `${8 + depth * 12}px`;
+      bodyEl.append(folder);
+      for (const file of files) {
+        const row = entry({
+          name: file.title,
+          sub: fileLabel(file),
+          color: presetColor.get(file.preset) ?? 'group',
+          active: file.id === state.selectedId && level.id === state.levelId,
+          onClick: () => actions.openHit({ ...file, score: 0, levelName: level.name })
+        });
+        row.style.paddingLeft = `${8 + (depth + 1) * 12}px`;
+        bodyEl.append(row);
+      }
       for (const child of childrenOf(project.levels, id)) walk(child.id, depth + 1);
     };
     walk(project.rootLevel, 0);
+
+    if (seen.size === 0) {
+      bodyEl.append(htmlEl('div', { class: 'empty' }, 'Уровней нет.'));
+    }
   }
 
   function renderBookmarks(state: AppState): void {
