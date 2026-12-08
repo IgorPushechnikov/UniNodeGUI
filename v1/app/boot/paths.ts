@@ -1,10 +1,15 @@
 /**
- * Адреса данных. Приложение живёт в v1/, данные — в UniNodeGUI/data/,
- * поэтому корень считается от import.meta.url, а не от текущей страницы.
+ * Адреса данных. В браузере корень — origin страницы: приложение всегда живёт
+ * под /v1/, данные — под /data/, API — под /api/. Так адреса не зависят от
+ * сборщика: import.meta.url в bundle указывает на assets/ и Vite подменяет
+ * базу относительных URL, что ломало пути (assets/data/...). В Node (проверки)
+ * location нет — берём file:/// как формальную базу, адреса там не вызываются.
  */
-const ROOT = new URL('../../../', import.meta.url);
+const BASE = globalThis.location?.href ?? 'file:///';
+const pageOrigin = new URL(BASE).origin; // «null» для file: — берём file:/// как базу
+const ORIGIN = pageOrigin === 'null' ? 'file:///' : pageOrigin;
 
-export const DATA_ROOT = new URL('data/', ROOT);
+export const DATA_ROOT = new URL('/data/', ORIGIN);
 
 export const paths = {
   project: (projectId: string): URL => new URL(`${projectId}/project.json`, DATA_ROOT),
@@ -18,5 +23,5 @@ export const paths = {
   content: (projectId: string, levelId: string, nodeId: string, entry: string): URL =>
     new URL(`${projectId}/levels/${levelId}/nodes/${nodeId}/${entry}`, DATA_ROOT),
   bundle: (projectId: string, levelId: string): URL =>
-    new URL(`api/projects/${projectId}/levels/${levelId}/bundle`, ROOT)
+    new URL(`/api/projects/${projectId}/levels/${levelId}/bundle`, ORIGIN)
 };
