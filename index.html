@@ -41,6 +41,7 @@
   a.card-link { display: block; padding: 12px 14px; text-decoration: none; color: var(--txt); flex: 1; }
   a.card-link b { display: block; font-size: 13.5px; font-weight: 500; margin-bottom: 3px; }
   a.card-link span { color: var(--faint); font-size: 11.5px; }
+  a.card-link .mod { display: block; margin-top: 2px; }
   .card-actions {
     display: flex; gap: 4px; padding: 0 10px 10px;
   }
@@ -177,6 +178,13 @@
       .slice(0, 40);
   }
 
+  function formatStamp(ms) {
+    var d = new Date(ms);
+    if (isNaN(d.getTime())) return '—';
+    function pad(n) { return (n < 10 ? '0' : '') + n; }
+    return pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + '.' + d.getFullYear() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+
   function card(project) {
     var wrap = document.createElement('div');
     wrap.className = 'card';
@@ -188,7 +196,10 @@
     title.textContent = project.name;
     var sub = document.createElement('span');
     sub.textContent = project.levels + ' уровней · ' + project.nodes + ' узлов · ' + project.atoms + ' атомов';
-    link.append(title, sub);
+    var mod = document.createElement('span');
+    mod.className = 'mod';
+    mod.textContent = 'изменено ' + formatStamp(project.modified);
+    link.append(title, sub, mod);
 
     var actions = document.createElement('div');
     actions.className = 'card-actions';
