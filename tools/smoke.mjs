@@ -492,6 +492,8 @@ try {
   // Импорт через хаб: выбранный файл сразу открывает проект, без кнопки.
   await send('Page.navigate', { url: `${BASE}/index.html` });
   await waitFor(`document.readyState === 'complete' && !!document.getElementById('import-file')`, 'секция импорта на хабе');
+  const pickLabel = await evaluate(`document.getElementById('import-pick')?.textContent ?? ''`);
+  check('импорт: кнопка «Открыть» у поля файла', pickLabel === 'Открыть', pickLabel);
   await fetch(`${BASE}/api/projects`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
