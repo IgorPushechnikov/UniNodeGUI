@@ -386,6 +386,15 @@ try {
   check('структура: уровни и файлы в дереве', treeRows > 10, String(treeRows));
   const scriptRow = await evaluate(`[...document.querySelectorAll('#rail-body .entry .kd')].some((k) => k.textContent === 'скрипт')`);
   check('структура: файлы с подписью природы', scriptRow, 'скрипт виден');
+  // Свёртка: возврат на корень — тогда любая ветка складывается независимо.
+  await evaluate(`window.uninode.actions.navigate('l-root')`);
+  const rowsBefore = await evaluate(`document.querySelectorAll('#rail-body .entry').length`);
+  await evaluate(`document.querySelector('#rail-body .entry .fold:not(.blank)')?.click()`);
+  const rowsFolded = await evaluate(`document.querySelectorAll('#rail-body .entry').length`);
+  check('структура: ветка сворачивается значком', rowsFolded < rowsBefore, `${rowsBefore} → ${rowsFolded}`);
+  await evaluate(`document.querySelector('#rail-body .entry .fold:not(.blank)')?.click()`);
+  const rowsBack = await evaluate(`document.querySelectorAll('#rail-body .entry').length`);
+  check('структура: ветка разворачивается значком', rowsBack === rowsBefore, String(rowsBack));
   const catalogText = await evaluate(`document.querySelector('#rail-tabs .tab[data-tab="catalog"]')?.click(); document.getElementById('rail-body').textContent`);
   check('каталог: только шаблоны, без навигации', !catalogText.includes('Внутри уровня') && !catalogText.includes('Уровень выше'), catalogText.slice(0, 80));
   await evaluate(`document.getElementById('btn-home').click()`);
