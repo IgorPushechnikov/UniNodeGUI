@@ -5,7 +5,7 @@ import { existsSync, watch as fsWatch } from 'node:fs';
 import { join, normalize, relative, resolve, sep, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validate } from './schema.mjs';
-import { DatabaseSync } from 'node:sqlite';
+import { backup, DatabaseSync } from 'node:sqlite';
 import { planTableOps, createTableSql } from '../shared/db/index.ts';
 import {
   openDatabase, createProjectDatabase, inTransaction,
@@ -365,6 +365,128 @@ async function createProject(response, body) {
   return sendJson(response, 201, { ok: true, project, path: relative(root, target).replace(/\\/g, '/') });
 }
 
+// ------------------------------------------------------------
+// Сторонний проект из файла (Docs/07-API «Сторонний проект из файла»).
+// Семантика — импорт-копия: валидация, имя из project_id (коллизия —
+// суффикс), project_id копии приводится к имени файла.
+// ------------------------------------------------------------
+
+const MAX_IMPORT = 128 * 1024 * 1024;
+const IMPORT_TABLES = ['metadata', 'levels', 'level_nodes', 'nodes', 'edges', 'ports', 'params', 'node_files'];
+
+/** Сырое тело без разбора JSON — для загрузки файла проекта из окна браузера. */
+async function readRawBody(request, limit) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of request) {
+    size += chunk.length;
+    if (size > limit) throw new Error('тело запроса больше лимита');
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
+/** Имя файла-кандидата: project_id, иначе из имени источника, иначе «imported». */
+function importBaseName(metaProjectId, fallbackName) {
+  if (NAME.test(String(metaProjectId ?? ''))) return String(metaProjectId);
+  const fromName = String(fallbackName ?? '')
+    .toLowerCase()
+    .replace(/\.db$/i, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return NAME.test(fromName) ? fromName : 'imported';
+}
+
+/** Валидация копии проекта и выбор итогового имени. Возвращает id, ошибка — текст для 400. */
+function validateImportedCopy(tmp, fallbackName) {
+  const db = new DatabaseSync(tmp);
+  try {
+    let meta;
+    try {
+      meta = Object.fromEntries(db.prepare('SELECT key, value FROM metadata').all().map((row) => [row.key, row.value]));
+    } catch {
+      throw new Error('это не проект ПОТОКа: нет таблицы metadata');
+    }
+    if (!String(meta.format ?? '').startsWith('uninode/') || !meta.project_id || !meta.root_level) {
+      throw new Error('это не проект ПОТОКа: в metadata нет format/project_id/root_level');
+    }
+    const present = new Set(
+      db.prepare("SELECT name FROM sqlite_master WHERE type IN ('table', 'view')").all().map((row) => row.name)
+    );
+    const missing = IMPORT_TABLES.filter((table) => !present.has(table));
+    if (missing.length > 0) throw new Error(`это не проект ПОТОКа: нет таблиц ${missing.join(', ')}`);
+
+    const base = importBaseName(meta.project_id, fallbackName);
+    let n = 1;
+    let candidate = base;
+    while (existsSync(join(dataRoot, `${candidate}.db`))) {
+      n += 1;
+      candidate = `${base}-${n}`;
+    }
+    // Инвариант «id = имя файла»: копия, вставленная с суффиксом, меняет project_id.
+    if (candidate !== String(meta.project_id)) {
+      db.prepare('UPDATE metadata SET value = ? WHERE key = ?').run(candidate, 'project_id');
+    }
+    return candidate;
+  } finally {
+    db.close();
+  }
+}
+
+/** Общая развязка: валидация tmp-копии, установка в data/, ответ со статистикой. */
+async function installImportedCopy(response, tmp, fallbackName) {
+  try {
+    const id = validateImportedCopy(tmp, fallbackName);
+    const target = join(dataRoot, `${id}.db`);
+    await rm(target, { force: true });
+    await rename(tmp, target);
+    const stats = projectStats(getDb(id));
+    return sendJson(response, 200, { ok: true, path: `data/${id}.db`, project: stats });
+  } catch (error) {
+    return fail(response, 400, `проект не открыт: ${error instanceof Error ? error.message : String(error)}`);
+  } finally {
+    await rm(tmp, { force: true }).catch(() => {});
+  }
+}
+
+/** POST /api/projects/import-path {path} — файл на диске: снимок через backup,
+ *  чтобы живой файл источника не пострадал и копия была консистентной. */
+async function importFromPath(response, body) {
+  const raw = String(body?.path ?? '').trim();
+  if (!raw) return fail(response, 400, 'укажите path — путь к файлу проекта');
+  const source = resolve(raw);
+  let info;
+  try {
+    info = await stat(source);
+  } catch {
+    return fail(response, 404, `файла нет: ${raw}`);
+  }
+  if (!info.isFile()) return fail(response, 400, 'это не файл');
+
+  let sourceDb;
+  try {
+    sourceDb = new DatabaseSync(source, { readOnly: true });
+  } catch (error) {
+    return fail(response, 400, `файл не открывается как SQLite: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  const tmp = join(dataRoot, `tmp-import-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}.db`);
+  try {
+    await backup(sourceDb, tmp);
+  } catch (error) {
+    return fail(response, 400, `снимок не сделан: ${error instanceof Error ? error.message : String(error)}`);
+  } finally {
+    sourceDb.close();
+  }
+  return installImportedCopy(response, tmp, source.split(/[\\/]/).pop());
+}
+
+/** POST /api/projects/import — байты файла из окна браузера (x-filename — подсказка имени). */
+async function importFromUpload(response, buffer, fallbackName) {
+  const tmp = join(dataRoot, `tmp-import-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}.db`);
+  await writeFile(tmp, buffer);
+  return installImportedCopy(response, tmp, fallbackName);
+}
+
 /** Одна операция транзакции. Все проверки схем сделаны до вызова. */
 function applyOperation(db, op) {
   switch (op.op) {
@@ -439,6 +561,19 @@ async function handleApi(request, response, pathname) {
     if (request.method === 'GET') return sendJson(response, 200, { ok: true, projects: await listProjects() });
     if (request.method !== 'POST') return fail(response, 405, 'проекты: поддерживаются GET и POST');
     return createProject(response, await readBody(request));
+  }
+
+  // Точные маршруты импорта — до PROJECT_ROUTE: иначе «import-path» сойдёт за id проекта.
+  if (pathname === '/api/projects/import-path') {
+    if (request.method !== 'POST') return fail(response, 405, 'открытие из файла: поддерживается POST');
+    return importFromPath(response, await readBody(request));
+  }
+  if (pathname === '/api/projects/import') {
+    if (request.method !== 'POST') return fail(response, 405, 'загрузка проекта: поддерживается POST');
+    const buffer = await readRawBody(request, MAX_IMPORT);
+    if (buffer.length === 0) return fail(response, 400, 'пустое тело запроса');
+    const name = decodeURIComponent(String(request.headers['x-filename'] ?? ''));
+    return importFromUpload(response, buffer, name);
   }
 
   if (pathname === '/api/settings') {
