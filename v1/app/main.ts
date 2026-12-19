@@ -578,7 +578,6 @@ function nodeMenu(node: Node | undefined, x: number, y: number): void {
   if (node.childLevel) {
     const childId = node.childLevel;
     items.push({ label: 'Войти в уровень', hint: '2×клик', action: () => void navigate(childId) });
-    items.push({ label: 'Развернуть группу', action: () => void actions.expandGroup(node.id) });
   }
   items.push({ label: 'Выбрать', action: () => select(node.id) });
   if (node.childLevel) {

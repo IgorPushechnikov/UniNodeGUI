@@ -60,7 +60,6 @@ export function createNodeDrag({ surface, store, viewport, commands }: NodeDragO
       origin: { ...node.position },
       moved: 0
     };
-    surface.setPointerCapture(event.pointerId);
   });
 
   surface.addEventListener('pointermove', (event) => {
@@ -70,6 +69,9 @@ export function createNodeDrag({ surface, store, viewport, commands }: NodeDragO
     const dy = point.y - drag.start.y;
     drag.moved = Math.max(drag.moved, Math.hypot(dx, dy));
     if (drag.moved < 3) return;
+    // Захват указателя только после начала перетаскивания: иначе click и dblclick
+    // приходят на сцену, а не на узел, и выделение с входом в уровень не работают.
+    if (!surface.hasPointerCapture(event.pointerId)) surface.setPointerCapture(event.pointerId);
     drag.group.classList.add('dragging');
     drag.group.setAttribute('transform', `translate(${drag.origin.x + dx} ${drag.origin.y + dy})`);
   });

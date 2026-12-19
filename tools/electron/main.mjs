@@ -199,7 +199,7 @@ function createWindow() {
     minWidth: 960,
     minHeight: 600,
     backgroundColor: '#1c1c1c',
-    autoHideMenuBar: true,
+    autoHideMenuBar: false,
     show: !CHECK,
     webPreferences: {
       preload: join(HERE, 'preload.cjs'),
