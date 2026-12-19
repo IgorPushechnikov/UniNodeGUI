@@ -180,7 +180,7 @@ UniNodeGUI/
 - GitHub: [@IgorPushechnikov](https://github.com/IgorPushechnikov)
 - Telegram: [@ipushechnikov](https://t.me/ipushechnikov)
 - VK: [igor_pushechnikov](https://vk.com/igor_pushechnikov)
-- Почта: ipushechnikov [at] yandex [dot] ru
+- Почта: <ipushechnikov@yandex.ru>
 
 ## Лицензия
 
