@@ -1,8 +1,9 @@
 # UniNodeGUI — узловой интерфейс
 
 Визуальный интерфейс для графов, которые не помещаются на экран и не должны помещаться.
-
-![Интерфейс v1: проект «Склад»](Docs/screen-v1.png)
+|  ![screen01.png](./Docs/screen01.png) |  ![screen02.png](./Docs/screen02.png) |
+|---|---|
+|  ![screen03.png](./Docs/screen03.png) |  ![screen04.png](./Docs/screen04.png) |
 
 Сейчас проект самостоятельный: от остальных модулей рабочей области не зависит. Внутри — версии полного прототипа, общие модули, данные и документация.
 
@@ -172,6 +173,15 @@ UniNodeGUI/
 - Файл — одна роль, ориентир 20–150 строк; крупные узловые файлы (`main.ts`, `serve.mjs`, `inspector.ts`) не дробятся целиком.
 - Комментарии и логи — русские, идентификаторы — английские.
 
+## Автор
+
+Игорь Пушечников (Igor Pushechnikov) — идея, архитектура и реализация.
+
+- GitHub: [@IgorPushechnikov](https://github.com/IgorPushechnikov)
+- Telegram: [@ipushechnikov](https://t.me/ipushechnikov)
+- VK: [igor_pushechnikov](https://vk.com/igor_pushechnikov)
+- Почта: ipushechnikov [at] yandex [dot] ru
+
 ## Лицензия
 
-MIT. Текст — [`LICENSE`](LICENSE), неофициальный перевод на русский — [`LICENSE.ru.md`](LICENSE.ru.md). Юридическую силу имеет английский оригинал.
+MIT. © 2026 Igor Pushechnikov. Текст — [`LICENSE`](LICENSE), неофициальный перевод на русский — [`LICENSE.ru.md`](LICENSE.ru.md). Юридическую силу имеет английский оригинал.
