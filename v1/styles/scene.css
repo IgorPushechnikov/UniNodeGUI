@@ -11,6 +11,14 @@
   cursor: grabbing;
 }
 
+#marquee {
+  fill: var(--dom);
+  fill-opacity: 0.12;
+  stroke: var(--dom);
+  stroke-width: 1;
+  pointer-events: none;
+}
+
 .gdot {
   fill: var(--line);
   opacity: 0.55;
@@ -374,6 +382,29 @@
 
 .emptylevel span {
   font-size: 11px;
+}
+
+.scenesearch {
+  position: absolute;
+  left: 50%;
+  top: 10px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: min(300px, 46%);
+  z-index: 11;
+}
+
+.scenesearch .search {
+  height: 26px;
+  background: var(--ink2);
+}
+
+.scenesearch-count {
+  flex: none;
+  font: 500 10px/1 var(--mono);
+  color: var(--faint);
 }
 
 .hud {

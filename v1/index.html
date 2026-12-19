@@ -76,6 +76,11 @@
         <rect id="marquee" display="none"></rect>
       </svg>
 
+      <div class="scenesearch">
+        <input class="search" id="scene-search" placeholder="Поиск на уровне…" autocomplete="off" spellcheck="false">
+        <span class="scenesearch-count" id="scene-search-count"></span>
+      </div>
+
       <div class="preview" id="preview" hidden>
         <iframe id="preview-frame" title="Предпросмотр страницы"></iframe>
       </div>
@@ -103,7 +108,7 @@
 
       <div class="hint" id="hint">
         <kbd>2×клик</kbd> по группе — войти в уровень · <kbd>Esc</kbd> — назад ·
-        <kbd>колесо</kbd> — зум · <kbd>F</kbd> — вписать · <kbd>ПКМ</kbd> — меню
+        <kbd>колесо</kbd> — зум, с зажатием — двигать полотно · <kbd>ЛКМ</kbd> по фону — выделить рамкой · <kbd>F</kbd> — вписать · <kbd>ПКМ</kbd> — меню
       </div>
 
       <div class="loading" id="loading">загрузка уровня…</div>

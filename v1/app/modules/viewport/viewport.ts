@@ -24,16 +24,28 @@ export interface ViewportOptions {
   world: SVGGElement;
   store: Store<AppState>;
   onBackgroundClick?: () => void;
+  /** Рамка выделения: прямоугольник в координатах сцены. */
+  marqueeEl?: SVGRectElement | null;
+  /** Итог рамки: прямоугольник в мировых координатах и признак добавления к выделению. */
+  onMarquee?: (rect: ViewportRect, additive: boolean) => void;
 }
 
 /**
  * Камера сцены: перетаскивание, зум колесом, вписывание уровня.
  * Камера — единственный источник истины для преобразования мира.
  */
-export function createViewport({ surface, world, store, onBackgroundClick }: ViewportOptions): Viewport {
+export function createViewport({ surface, world, store, onBackgroundClick, marqueeEl, onMarquee }: ViewportOptions): Viewport {
   let camera: Camera = { ...store.get().camera };
   let size = { w: 1, h: 1 };
-  let pan: { id: number; x: number; y: number; cx: number; cy: number; moved: number } | null = null;
+  let pan: { id: number; x: number; y: number; cx: number; cy: number } | null = null;
+  let press: {
+    id: number;
+    x: number;
+    y: number;
+    background: boolean;
+    additive: boolean;
+    marquee: boolean;
+  } | null = null;
 
   function measure(): void {
     size = { w: surface.clientWidth || 1, h: surface.clientHeight || 1 };
@@ -82,6 +94,10 @@ export function createViewport({ surface, world, store, onBackgroundClick }: Vie
     };
   }
 
+  function hideMarquee(): void {
+    marqueeEl?.setAttribute('display', 'none');
+  }
+
   surface.addEventListener(
     'wheel',
     (event) => {
@@ -93,33 +109,94 @@ export function createViewport({ surface, world, store, onBackgroundClick }: Vie
   );
 
   surface.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0 && event.button !== 1) return;
-    if (event.button === 0 && event.target instanceof Element && event.target.closest('.node')) return;
-    pan = { id: event.pointerId, x: event.clientX, y: event.clientY, cx: camera.x, cy: camera.y, moved: 0 };
+    if (event.button === 0) {
+      const target = event.target instanceof Element ? event.target : null;
+      press = {
+        id: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        background: !target?.closest('.node, .edgeg'),
+        additive: event.shiftKey || event.ctrlKey || event.metaKey,
+        marquee: false
+      };
+      return;
+    }
+    if (event.button !== 1) return;
+    // Полотно двигает только средняя кнопка (зажатое колёсико), не левая.
+    event.preventDefault();
+    pan = { id: event.pointerId, x: event.clientX, y: event.clientY, cx: camera.x, cy: camera.y };
     surface.setPointerCapture(event.pointerId);
     surface.classList.add('panning');
   });
 
   surface.addEventListener('pointermove', (event) => {
-    if (!pan || pan.id !== event.pointerId) return;
-    const dx = event.clientX - pan.x;
-    const dy = event.clientY - pan.y;
-    pan.moved = Math.max(pan.moved, Math.hypot(dx, dy));
-    camera = { ...camera, x: pan.cx + dx, y: pan.cy + dy };
-    apply();
+    if (pan && pan.id === event.pointerId) {
+      const dx = event.clientX - pan.x;
+      const dy = event.clientY - pan.y;
+      camera = { ...camera, x: pan.cx + dx, y: pan.cy + dy };
+      apply();
+      return;
+    }
+    if (!press || press.id !== event.pointerId || !press.background || !onMarquee) return;
+    if (!press.marquee) {
+      if (Math.hypot(event.clientX - press.x, event.clientY - press.y) < 4) return;
+      press.marquee = true;
+      surface.setPointerCapture(event.pointerId);
+    }
+    if (!marqueeEl) return;
+    // Рамка живёт в координатах сцены (SVG без viewBox): единица равна пикселю.
+    const rect = surface.getBoundingClientRect();
+    const x1 = Math.min(press.x, event.clientX) - rect.left;
+    const y1 = Math.min(press.y, event.clientY) - rect.top;
+    marqueeEl.setAttribute('x', String(x1));
+    marqueeEl.setAttribute('y', String(y1));
+    marqueeEl.setAttribute('width', String(Math.abs(event.clientX - press.x)));
+    marqueeEl.setAttribute('height', String(Math.abs(event.clientY - press.y)));
+    marqueeEl.removeAttribute('display');
   });
 
   function endPan(event: PointerEvent): void {
     if (!pan || pan.id !== event.pointerId) return;
-    const moved = pan.moved;
     pan = null;
     surface.classList.remove('panning');
     if (surface.hasPointerCapture(event.pointerId)) surface.releasePointerCapture(event.pointerId);
-    if (moved < 4) onBackgroundClick?.();
+  }
+
+  function endPress(event: PointerEvent): void {
+    if (!press || press.id !== event.pointerId) return;
+    const current = press;
+    press = null;
+    if (current.marquee) {
+      hideMarquee();
+      if (surface.hasPointerCapture(event.pointerId)) surface.releasePointerCapture(event.pointerId);
+      if (event.type !== 'pointerup') return;
+      const rect = surface.getBoundingClientRect();
+      const x1 = Math.min(current.x, event.clientX) - rect.left;
+      const y1 = Math.min(current.y, event.clientY) - rect.top;
+      const x2 = Math.max(current.x, event.clientX) - rect.left;
+      const y2 = Math.max(current.y, event.clientY) - rect.top;
+      onMarquee?.(
+        {
+          x: (x1 - camera.x) / camera.k,
+          y: (y1 - camera.y) / camera.k,
+          w: (x2 - x1) / camera.k,
+          h: (y2 - y1) / camera.k
+        },
+        current.additive
+      );
+      return;
+    }
+    if (event.type !== 'pointerup' || !current.background) return;
+    if (Math.hypot(event.clientX - current.x, event.clientY - current.y) < 4) onBackgroundClick?.();
   }
 
   surface.addEventListener('pointerup', endPan);
   surface.addEventListener('pointercancel', endPan);
+  surface.addEventListener('pointerup', endPress);
+  surface.addEventListener('pointercancel', endPress);
+  surface.addEventListener('auxclick', (event) => {
+    if (event.button === 1) event.preventDefault();
+  });
 
   const observer = new ResizeObserver(measure);
   observer.observe(surface);

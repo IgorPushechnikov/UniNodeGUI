@@ -9,6 +9,7 @@ import { createResizers } from './shell/splitter.ts';
 import { createScene } from './modules/scene/scene.ts';
 import { createViewport } from './modules/viewport/viewport.ts';
 import { createMinimap } from './modules/viewport/minimap.ts';
+import { nodeBox } from './modules/scene/geometry.ts';
 import { lodFor } from './modules/budget/budget.ts';
 import { createTopbar } from './shell/topbar.ts';
 import { createRail } from './shell/rail.ts';
@@ -81,6 +82,7 @@ interface AppActions {
   moveTab(from: string, to: string, after: boolean): void;
   tabMenu(levelId: string, x: number, y: number): void;
   select(nodeId: string | null, options?: { additive?: boolean }): void;
+  selectMany(ids: string[], additive?: boolean): void;
   enter(nodeId: string): void;
   up(): void;
   openWindow(levelId: string | null): void;
@@ -130,7 +132,23 @@ const viewport = createViewport({
   surface: sceneEl,
   world: byId<SVGGElement>('world'),
   store,
-  onBackgroundClick: () => select(null)
+  onBackgroundClick: () => select(null),
+  marqueeEl: byId<SVGRectElement>('marquee'),
+  onMarquee: (rect, additive) => {
+    const ids = store
+      .get()
+      .nodes.filter((node) => {
+        const box = nodeBox(node);
+        return (
+          node.position.x < rect.x + rect.w &&
+          node.position.x + box.w > rect.x &&
+          node.position.y < rect.y + rect.h &&
+          node.position.y + box.h > rect.y
+        );
+      })
+      .map((node) => node.id);
+    selectMany(ids, additive);
+  }
 });
 const minimap = createMinimap({
   surface: byId<SVGSVGElement>('minimap-svg'),
@@ -255,6 +273,13 @@ function hideLoading(): void {
   loading.classList.add('hidden');
 }
 
+/** Поиск в окне узлов: фокус на поле поиска левой панели и выделение текста. */
+function focusSearch(): void {
+  const input = byId<HTMLInputElement>('search');
+  input.focus();
+  input.select();
+}
+
 function select(nodeId: string | null, { additive = false } = {}): void {
   const state = store.get();
   if (nodeId && !state.nodes.some((node) => node.id === nodeId)) return;
@@ -268,6 +293,17 @@ function select(nodeId: string | null, { additive = false } = {}): void {
   } else selectedIds = [nodeId];
 
   const primary = nodeId !== null && selectedIds.includes(nodeId) ? nodeId : (selectedIds.at(-1) ?? null);
+  store.set({ selectedId: primary, selectedIds });
+  protocolView.log(protocol.event('node.select', { node: primary, count: selectedIds.length }));
+  writeRoute({ projectId: state.projectId ?? '', levelId: state.levelId, nodeId: primary }, 'replace');
+}
+
+/** Выделение набора узлов: рамкой на сцене или другим списком. */
+function selectMany(ids: string[], additive = false): void {
+  const state = store.get();
+  const known = ids.filter((id) => state.nodes.some((node) => node.id === id));
+  const selectedIds = additive ? [...new Set([...state.selectedIds, ...known])] : known;
+  const primary = selectedIds.at(-1) ?? null;
   store.set({ selectedId: primary, selectedIds });
   protocolView.log(protocol.event('node.select', { node: primary, count: selectedIds.length }));
   writeRoute({ projectId: state.projectId ?? '', levelId: state.levelId, nodeId: primary }, 'replace');
@@ -589,13 +625,12 @@ function nodeMenu(node: Node | undefined, x: number, y: number): void {
     const marked = state.bookmarks.includes(node.childLevel);
     items.push({ label: marked ? 'Убрать закладку' : 'В закладки', action: () => toggleBookmark(node.childLevel ?? null) });
   }
-  items.push({
-    label: 'Свойства узла',
-    action: () => {
+    items.push({ label: 'Свойства узла', action: () => {
       store.set({ inspectorTab: 'properties' });
       select(node.id);
     }
   });
+  items.push({ label: 'Поиск по проекту', hint: 'Ctrl+F', action: focusSearch });
   items.push('-');
   items.push({ label: 'Дублировать узел', hint: 'Ctrl+D', action: () => void duplicateNode(node.id) });
   items.push({ label: 'Удалить узел', action: () => deleteNode(node.id) });
@@ -606,6 +641,8 @@ function nodeMenu(node: Node | undefined, x: number, y: number): void {
 function backgroundMenu(x: number, y: number): void {
   overlays.menu(
     [
+      { label: 'Поиск по проекту', hint: 'Ctrl+F', action: focusSearch },
+      '-',
       { label: 'Вписать уровень', hint: 'F', action: () => viewport.fit(store.get().nodes) },
       { label: 'Уровень выше', hint: 'Esc', action: () => goUp(), disabled: !store.get().level?.parent },
       '-',
@@ -750,6 +787,7 @@ Object.assign(actions, {
   moveTab,
   tabMenu,
   select,
+  selectMany,
   enter: (nodeId: string) => {
     const node = store.get().nodes.find((item) => item.id === nodeId);
     if (node?.childLevel) openLevel(node.childLevel);
@@ -887,6 +925,47 @@ byId<HTMLButtonElement>('z-out').addEventListener('click', () => viewport.zoomBy
 byId<HTMLButtonElement>('z-fit').addEventListener('click', () => viewport.fit(store.get().nodes));
 byId<HTMLButtonElement>('z-up').addEventListener('click', () => goUp());
 
+// Поиск по узлам текущего уровня: выделяет найденный узел и ставит его в центр сцены.
+const sceneSearchEl = byId<HTMLInputElement>('scene-search');
+const sceneSearchCount = byId('scene-search-count');
+let sceneSearchIndex = 0;
+
+function sceneMatches(): Node[] {
+  const text = sceneSearchEl.value.trim().toLowerCase();
+  if (!text) return [];
+  return store
+    .get()
+    .nodes.filter((node) => node.title.toLowerCase().includes(text) || node.id.toLowerCase().includes(text));
+}
+
+function pickSceneMatch(index: number): void {
+  const matches = sceneMatches();
+  if (matches.length === 0) {
+    sceneSearchCount.textContent = sceneSearchEl.value.trim() ? 'нет' : '';
+    return;
+  }
+  const normalized = ((index % matches.length) + matches.length) % matches.length;
+  sceneSearchIndex = normalized;
+  sceneSearchCount.textContent = `${normalized + 1}/${matches.length}`;
+  const node = matches[normalized];
+  if (!node) return;
+  select(node.id);
+  const box = nodeBox(node);
+  viewport.centerOn(node.position.x + box.w / 2, node.position.y + box.h / 2);
+}
+
+sceneSearchEl.addEventListener('input', () => pickSceneMatch(0));
+sceneSearchEl.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    pickSceneMatch(sceneSearchIndex + 1);
+  } else if (event.key === 'Escape') {
+    sceneSearchEl.value = '';
+    sceneSearchCount.textContent = '';
+    sceneSearchEl.blur();
+  }
+});
+
 const searchEl = byId<HTMLInputElement>('search');
 searchEl.addEventListener('keydown', (event) => {
   if (event.key === 'Enter') {
@@ -921,6 +1000,11 @@ document.addEventListener('keydown', (event) => {
     if (selected) void duplicateNode(selected);
     return;
   }
+  if (ctrl && (event.key === 'f' || event.key === 'а' || event.key === 'F' || event.key === 'А')) {
+    event.preventDefault();
+    focusSearch();
+    return;
+  }
   if (event.key === 'Escape') {
     if (store.get().previewNode) closePreview();
     else if (store.get().selectedId) select(null);
@@ -953,6 +1037,11 @@ window.addEventListener('popstate', () => {
 let prev = { ...store.get() };
 store.subscribe((state) => {
   const changed = (key: keyof AppState) => state[key] !== prev[key];
+  if (changed('levelId')) {
+    sceneSearchEl.value = '';
+    sceneSearchCount.textContent = '';
+    sceneSearchIndex = 0;
+  }
 
   if (changed('project') || changed('index')) {
     topbar.render();
